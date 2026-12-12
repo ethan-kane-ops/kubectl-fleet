@@ -1,0 +1,45 @@
+# Objects the MCP e2e reads on kf-a: a ConfigMap and an env value whose
+# contents must never reach a tool result, a Secret that must never be
+# read, and the service account whose token calls the HTTP transport.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: settings
+  namespace: payments
+data:
+  password: hunter2-configmap
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db
+  namespace: payments
+stringData:
+  password: hunter2-secret
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: report
+  namespace: payments
+spec:
+  schedule: "0 0 1 1 *"
+  suspend: true
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: report
+              image: busybox:stable
+              command: ["true"]
+              env:
+                - name: API_KEY
+                  value: hunter2-env
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: mcp-client
+  namespace: default

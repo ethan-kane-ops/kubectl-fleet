@@ -1,5 +1,5 @@
-e2e_cluster_a := "fleet-e2e-a"
-e2e_cluster_b := "fleet-e2e-b"
+e2e_cluster_a := "kf-a"
+e2e_cluster_b := "kf-b"
 # Pinned by digest for reproducible clusters; see kind's v0.32.0 release notes
 # for the full published image list.
 e2e_node_image := "kindest/node:v1.36.1@sha256:3489c7674813ba5d8b1a9977baea8a6e553784dab7b84759d1014dbd78f7ebd5"
@@ -79,7 +79,11 @@ e2e-up:
     kind get kubeconfig --name {{ e2e_cluster_b }} > /tmp/kubectl-fleet-e2e-b.kubeconfig
     KUBECONFIG=/tmp/kubectl-fleet-e2e-a.kubeconfig:/tmp/kubectl-fleet-e2e-b.kubeconfig kubectl config view --flatten > {{ e2e_kubeconfig }}
     kubectl --kubeconfig {{ e2e_kubeconfig }} --context kind-{{ e2e_cluster_a }} apply -f e2e/fixtures/healthy.yaml
+    kubectl --kubeconfig {{ e2e_kubeconfig }} --context kind-{{ e2e_cluster_a }} apply -f e2e/fixtures/mcp.yaml
     kubectl --kubeconfig {{ e2e_kubeconfig }} --context kind-{{ e2e_cluster_b }} apply -f e2e/fixtures/crashloop.yaml
+    for name in {{ e2e_cluster_a }} {{ e2e_cluster_b }}; do
+        kubectl --kubeconfig {{ e2e_kubeconfig }} --context "kind-$name" apply -k deploy/fleet-reader
+    done
 
 # Run the e2e suite against clusters created by `just e2e-up`
 e2e-test: build

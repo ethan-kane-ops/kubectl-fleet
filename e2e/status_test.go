@@ -23,7 +23,7 @@ func TestE2E_Status(t *testing.T) {
 	// one-time precondition check elsewhere to still hold by the time this
 	// runs.
 	ok := eventually(crashloopWaitTimeout, 3*time.Second, func() bool {
-		rows, code = runJSON[[]statusRecord](t, "status", "--contexts", "^kind-fleet-e2e-")
+		rows, code = runJSON[[]statusRecord](t, "status", "--contexts", "^kind-kf-")
 		if code != 0 {
 			return false
 		}

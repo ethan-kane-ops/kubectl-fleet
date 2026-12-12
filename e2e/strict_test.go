@@ -23,7 +23,7 @@ func mixedKubeconfig(t *testing.T) string {
 	}
 	cfg.Clusters["c-unreachable"] = &api.Cluster{Server: "https://127.0.0.1:1"}
 	cfg.AuthInfos["unused"] = &api.AuthInfo{}
-	cfg.Contexts["kind-fleet-e2e-unreachable"] = &api.Context{Cluster: "c-unreachable", AuthInfo: "unused"}
+	cfg.Contexts["kind-kf-unreachable"] = &api.Context{Cluster: "c-unreachable", AuthInfo: "unused"}
 
 	path := filepath.Join(t.TempDir(), "kubeconfig")
 	if err := clientcmd.WriteToFile(*cfg, path); err != nil {
@@ -35,12 +35,12 @@ func mixedKubeconfig(t *testing.T) string {
 func TestE2E_StrictFailsWithUnreachableContext(t *testing.T) {
 	mixed := mixedKubeconfig(t)
 
-	_, _, code := run(t, mixed, "status", "--contexts", "^kind-fleet-e2e-", "--strict")
+	_, _, code := run(t, mixed, "status", "--contexts", "^kind-kf-", "--strict")
 	if code == 0 {
 		t.Fatalf("exit code = 0, want non-zero: one of three contexts is unreachable")
 	}
 
-	_, _, code = run(t, mixed, "status", "--contexts", "^kind-fleet-e2e-")
+	_, _, code = run(t, mixed, "status", "--contexts", "^kind-kf-")
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0: per-cluster failures shouldn't fail the command without --strict", code)
 	}

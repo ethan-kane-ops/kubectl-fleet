@@ -51,7 +51,7 @@ func TestE2E_GetTable(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			out, stderr, code := run(t, kubeconfig, append(tc.args, "--contexts", "^kind-fleet-e2e-")...)
+			out, stderr, code := run(t, kubeconfig, append(tc.args, "--contexts", "^kind-kf-")...)
 			if code != 0 {
 				t.Fatalf("exit %d: %s", code, stderr)
 			}

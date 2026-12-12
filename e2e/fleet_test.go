@@ -28,16 +28,16 @@ func TestE2E_Selection(t *testing.T) {
 		{name: "version matches none", args: []string{"status", "--skip-unreachable", "--version", "1.20"},
 			wantCode: 1, wantStderr: "no matching contexts"},
 		{name: "unreachable listed by contexts", args: []string{"contexts", "--unreachable"},
-			want: []string{"kind-fleet-e2e-unreachable"}, notWant: []string{contextA}},
+			want: []string{"kind-kf-unreachable"}, notWant: []string{contextA}},
 		{name: "brief error summary", args: []string{"version"},
 			want: []string{contextA, contextB}, notWant: []string{"<error>"},
-			wantStderr: "1 of 3 contexts failed: 1 connection refused (kind-fleet-e2e-unreachable). Use --errors for details."},
+			wantStderr: "1 of 3 contexts failed: 1 connection refused (kind-kf-unreachable). Use --errors for details."},
 		{name: "--errors detail", args: []string{"version", "--errors"},
-			want: []string{"<error>", "ERROR"}, wantStderr: "warn: kind-fleet-e2e-unreachable:"},
+			want: []string{"<error>", "ERROR"}, wantStderr: "warn: kind-kf-unreachable:"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			out, stderr, code := run(t, mixed, append(tc.args, "--contexts", "^kind-fleet-e2e-")...)
+			out, stderr, code := run(t, mixed, append(tc.args, "--contexts", "^kind-kf-")...)
 			if code != tc.wantCode {
 				t.Fatalf("exit %d, want %d; stderr: %s", code, tc.wantCode, stderr)
 			}
@@ -63,8 +63,8 @@ func TestE2E_Selection(t *testing.T) {
 func TestE2E_Problems(t *testing.T) {
 	var status, pods string
 	ok := eventually(crashloopWaitTimeout, 3*time.Second, func() bool {
-		status, _, _ = run(t, kubeconfig, "status", "--problems", "--contexts", "^kind-fleet-e2e-")
-		pods, _, _ = run(t, kubeconfig, "get", "pods", "-A", "--problems", "--contexts", "^kind-fleet-e2e-")
+		status, _, _ = run(t, kubeconfig, "status", "--problems", "--contexts", "^kind-kf-")
+		pods, _, _ = run(t, kubeconfig, "get", "pods", "-A", "--problems", "--contexts", "^kind-kf-")
 		return strings.Contains(status, contextB) && strings.Contains(pods, "crashy")
 	})
 	if !ok {
@@ -81,7 +81,7 @@ func TestE2E_Problems(t *testing.T) {
 
 // TestE2E_VersionDetailed reads real node and kube-system versions from kind.
 func TestE2E_VersionDetailed(t *testing.T) {
-	out, stderr, code := run(t, kubeconfig, "version", "--detailed", "--per-cluster", "--contexts", "^kind-fleet-e2e-")
+	out, stderr, code := run(t, kubeconfig, "version", "--detailed", "--per-cluster", "--contexts", "^kind-kf-")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
@@ -97,7 +97,7 @@ func TestE2E_VersionDetailed(t *testing.T) {
 			t.Errorf("output does not match %q:\n%s", want, out)
 		}
 	}
-	spread, _, _ := run(t, kubeconfig, "version", "--detailed", "--contexts", "^kind-fleet-e2e-")
+	spread, _, _ := run(t, kubeconfig, "version", "--detailed", "--contexts", "^kind-kf-")
 	if !regexp.MustCompile(`(?m)^kubelet\s+v1\.\d+\.\d+\s+2$`).MatchString(spread) {
 		t.Errorf("spread should show one kubelet version on both clusters:\n%s", spread)
 	}
