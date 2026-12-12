@@ -77,6 +77,7 @@ point every context at one target or send one cluster's secret to all.
 
 * [kubectl fleet contexts](kubectl_fleet_contexts.md)	 - List kubeconfig contexts, with optional reachability probe
 * [kubectl fleet get](kubectl_fleet_get.md)	 - Get a resource across all matching kubeconfig contexts
+* [kubectl fleet mcp](kubectl_fleet_mcp.md)	 - Serve read-only fleet tools to AI agents over the Model Context Protocol
 * [kubectl fleet report](kubectl_fleet_report.md)	 - Shareable fleet report: overview plus what needs attention
 * [kubectl fleet status](kubectl_fleet_status.md)	 - Per-cluster health summary across kubeconfig contexts
 * [kubectl fleet version](kubectl_fleet_version.md)	 - Print plugin and per-cluster Kubernetes server versions

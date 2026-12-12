@@ -201,3 +201,40 @@ const reportExample = `  # Are the production clusters healthy?
 
   # In a script: alert only when something needs attention
   kubectl fleet report -o json > fleet.json; [ $? -eq 2 ] && notify fleet.json`
+
+const mcpLong = `Serve the fleet to AI agents over the Model Context Protocol (MCP).
+
+The server exposes six read-only tools, each a fan-out across the selected
+contexts like the matching command: fleet_contexts, fleet_status,
+fleet_problems, fleet_versions, fleet_report and fleet_get. A cluster that
+fails is listed in the result's errors; the other clusters still answer.
+
+Read-only is enforced below the tools: every request to a fleet cluster
+passes a transport guard that refuses anything but GET, and the exec,
+attach, portforward and proxy subresources, before it leaves the process.
+fleet_get serves an allowlist of kinds, never Secrets, and redacts
+ConfigMap data and container env values.
+
+Transports:
+  stdio (default)   for an agent that starts the server itself, such as
+                    Claude Code or Claude Desktop
+  --http ADDR       streamable HTTP at /mcp, for agents in a cluster.
+                    Bearer tokens are checked with a Kubernetes TokenReview
+                    and must carry the audience kubectl-fleet-mcp
+                    (--audience). --auth=none is refused unless ADDR is a
+                    loopback address.
+
+Results are capped at --max-bytes of JSON; a longer result comes back with
+truncated set and a nextCursor to fetch the rest. See docs/mcp.md.`
+
+const mcpExample = `  # stdio, as an agent starts it (Claude Code: claude mcp add fleet -- kubectl fleet mcp)
+  kubectl fleet mcp
+
+  # Only production clusters, and a smaller result cap
+  kubectl fleet mcp --contexts '^prod-' --max-bytes 16384
+
+  # In a cluster: HTTP, tokens reviewed by the in-cluster API server
+  kubectl fleet mcp --http :8080 --allow-user system:serviceaccount:agents:sre-agent
+
+  # Local HTTP without auth, for trying a client
+  kubectl fleet mcp --http 127.0.0.1:8080 --auth none`

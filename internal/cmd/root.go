@@ -51,6 +51,7 @@ func NewRootCmd() *cobra.Command {
 	root.AddCommand(
 		newContextsCmd(kubeFlags),
 		newGetCmd(kubeFlags),
+		newMCPCmd(kubeFlags),
 		newReportCmd(kubeFlags),
 		newStatusCmd(kubeFlags),
 		newVersionCmd(kubeFlags),
