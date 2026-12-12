@@ -57,15 +57,7 @@ func newReportCmd(kubeFlags *genericclioptions.ConfigFlags) *cobra.Command {
 			opts := report.Options{PendingFor: pendingFor, Now: time.Now()}
 			work := fleet.Run(cmd.Context(), sel.refs, o.parallelism,
 				func(ctx context.Context, r kubeconfig.ContextRef) (report.Cluster, error) {
-					clients, err := k8s.New(kubeconfig.ForContext(kubeFlags, cfg, r.Name))
-					if err != nil {
-						return report.Cluster{}, err
-					}
-					src, err := pods.NewSource(clients.REST, clients.Typed)
-					if err != nil {
-						return report.Cluster{}, err
-					}
-					return report.Collect(ctx, clients.Typed, clients.Discovery, src, opts)
+					return reportOne(ctx, kubeconfig.ForContext(kubeFlags, cfg, r.Name), opts)
 				})
 
 			results := make([]report.Result, 0, len(work)+len(sel.failures)+len(sel.skipped))
@@ -110,6 +102,19 @@ func newReportCmd(kubeFlags *genericclioptions.ConfigFlags) *cobra.Command {
 	c.Flags().Lookup("errors").Usage = "show each failed context's full error on stderr; the report itself only names the cause"
 	_ = c.Flags().MarkHidden("no-headers")
 	return c
+}
+
+// reportOne collects one cluster for the report.
+func reportOne(ctx context.Context, kc *kubeconfig.Context, opts report.Options) (report.Cluster, error) {
+	clients, err := k8s.New(kc)
+	if err != nil {
+		return report.Cluster{}, err
+	}
+	src, err := pods.NewSource(clients.REST, clients.Typed)
+	if err != nil {
+		return report.Cluster{}, err
+	}
+	return report.Collect(ctx, clients.Typed, clients.Discovery, src, opts)
 }
 
 func reportFormat(s string) (output.Format, error) {

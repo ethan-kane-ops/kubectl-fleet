@@ -31,11 +31,7 @@ type inventoryRecord struct {
 // always per cluster.
 func versionDetailed(ctx context.Context, out, errOut io.Writer, o *fleetOptions, kubeFlags *genericclioptions.ConfigFlags, cfg *clientcmdapi.Config, sel selection, f output.Format, perCluster bool) error {
 	results := fleet.Run(ctx, sel.refs, o.parallelism, func(ctx context.Context, r kubeconfig.ContextRef) (inventory.Cluster, error) {
-		clients, err := k8s.New(kubeconfig.ForContext(kubeFlags, cfg, r.Name))
-		if err != nil {
-			return inventory.Cluster{}, err
-		}
-		return inventory.Collect(ctx, clients.Typed, clients.Discovery)
+		return inventoryOne(ctx, kubeconfig.ForContext(kubeFlags, cfg, r.Name))
 	})
 	failures := append(append([]fleet.Failure(nil), sel.failures...), fleet.Failures(results)...)
 	sort.Slice(failures, func(i, j int) bool { return failures[i].Context < failures[j].Context })
@@ -75,6 +71,15 @@ func versionDetailed(ctx context.Context, out, errOut io.Writer, o *fleetOptions
 	}
 	reportPartial(errOut, results)
 	return o.finish(errOut, sel, fleet.Failures(results), len(sel.refs))
+}
+
+// inventoryOne collects one cluster's version inventory.
+func inventoryOne(ctx context.Context, kc *kubeconfig.Context) (inventory.Cluster, error) {
+	clients, err := k8s.New(kc)
+	if err != nil {
+		return inventory.Cluster{}, err
+	}
+	return inventory.Collect(ctx, clients.Typed, clients.Discovery)
 }
 
 func perClusterTable(results []fleet.ClusterResult[inventory.Cluster], failures []fleet.Failure, o *fleetOptions) *output.Table {
