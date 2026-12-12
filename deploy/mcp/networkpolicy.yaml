@@ -1,0 +1,15 @@
+# Ingress only on the MCP port. Tokens are still required: this only keeps
+# other ports closed. Egress is left open, since fleet API servers can be
+# anywhere.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kubectl-fleet-mcp
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: kubectl-fleet-mcp
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - port: 8080
