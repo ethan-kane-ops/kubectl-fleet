@@ -284,6 +284,32 @@ Exit codes: `0` all clear, `2` the report lists something that needs
 attention, `1` no report was written. A scheduled job can keep the JSON and
 alert only on `2`.
 
+## AI agents (MCP)
+
+`kubectl fleet mcp` serves the same fleet views to AI agents over the Model
+Context Protocol: six read-only tools (`fleet_contexts`, `fleet_status`,
+`fleet_problems`, `fleet_versions`, `fleet_report`, `fleet_get`) across every
+context in your kubeconfig.
+
+```bash
+# Claude Code, over stdio with your kubeconfig
+claude mcp add fleet -- kubectl-fleet mcp
+
+# only production clusters
+claude mcp add fleet -- kubectl-fleet mcp --contexts '^prod-'
+```
+
+Every Kubernetes request it makes passes a guard that refuses anything but a
+GET before it leaves the process. `fleet_get` never serves Secrets and
+redacts ConfigMap data and container env values. One cluster down is a
+partial result, not a failed call, and results are capped and paged so a big
+fleet cannot flood the agent's context.
+
+For agents running in Kubernetes, `--http` serves streamable HTTP with
+TokenReview bearer auth; `deploy/mcp` and `deploy/fleet-reader` hold the
+manifests. Claude Desktop setup, the tool reference and the security model
+are in [docs/mcp.md](docs/mcp.md).
+
 ## Choosing clusters
 
 Every command takes the same selectors:

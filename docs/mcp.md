@@ -1,0 +1,274 @@
+# kubectl fleet mcp
+
+`kubectl fleet mcp` serves your fleet to AI agents over the
+[Model Context Protocol](https://modelcontextprotocol.io). An agent gets the
+same fan-out views as the CLI (status, problems, versions, report, get) across
+every context in a kubeconfig, and nothing that can change a cluster.
+
+- Read-only, enforced in the HTTP transport of every Kubernetes client, not
+  just by which tools exist.
+- One cluster down is a partial result, never a failed call.
+- Results are capped (32 KB by default) and paged with a cursor, so a big
+  fleet cannot flood an agent's context window.
+
+## Claude Code in two minutes
+
+1. Install the binary (any method from the [README](../README.md#install)) and
+   check it can see your clusters:
+
+   ```bash
+   kubectl-fleet contexts --check
+   ```
+
+2. Register it. Claude Code starts it over stdio with your kubeconfig:
+
+   ```bash
+   claude mcp add fleet -- kubectl-fleet mcp
+   ```
+
+   To expose only some clusters, add `--contexts`:
+
+   ```bash
+   claude mcp add fleet -- kubectl-fleet mcp --contexts '^prod-' --exclude canary
+   ```
+
+   Add `--scope user` to have it in every project.
+
+3. Check it is connected, then ask Claude about your fleet:
+
+   ```bash
+   claude mcp list
+   ```
+
+   "Which clusters need attention?", "Is anything crashlooping in prod?",
+   "Which clusters still run kubelet 1.29?"
+
+## Claude Desktop
+
+Add the server to `claude_desktop_config.json` (Settings, Developer, Edit
+Config). Desktop does not read your shell profile, so give absolute paths:
+
+```json
+{
+  "mcpServers": {
+    "fleet": {
+      "command": "/usr/local/bin/kubectl-fleet",
+      "args": ["mcp", "--contexts", "^prod-"],
+      "env": { "KUBECONFIG": "/Users/you/.kube/config" }
+    }
+  }
+}
+```
+
+If your kubeconfig uses an exec credential plugin (`aws`, `gke-gcloud-auth-plugin`,
+`kubelogin`), put its directory in `env.PATH` as well.
+
+## HTTP on your machine
+
+For a client that speaks streamable HTTP, or to try one out:
+
+```bash
+kubectl-fleet mcp --http 127.0.0.1:8080 --auth none
+claude mcp add --transport http fleet http://127.0.0.1:8080/mcp
+```
+
+`--auth none` is refused on anything but a loopback address.
+
+## In a cluster
+
+For agents that run in Kubernetes, the server runs as a Deployment with
+streamable HTTP at `http://kubectl-fleet-mcp.kubectl-fleet:8080/mcp`. It reads
+the fleet with a kubeconfig from a Secret, and checks each caller's bearer
+token with a TokenReview against the cluster it runs in.
+
+1. On every cluster the server should read, create the read-only identity:
+
+   ```bash
+   kubectl --context prod-eu-1 apply -k deploy/fleet-reader
+   ```
+
+   This is a `kubectl-fleet-reader` ServiceAccount bound to a ClusterRole with
+   get, list and watch on what the tools read. It has no Secrets and no write
+   verbs.
+
+2. Build a kubeconfig with one context per cluster, each using that account's
+   token, and store it as a Secret in the cluster that will run the server:
+
+   ```bash
+   kubectl --context prod-eu-1 -n kube-system create token kubectl-fleet-reader --duration 720h
+   # ...one context per cluster in fleet.kubeconfig, then:
+   kubectl create namespace kubectl-fleet
+   kubectl -n kubectl-fleet create secret generic kubectl-fleet-kubeconfig --from-file=kubeconfig=fleet.kubeconfig
+   ```
+
+   The image has no cloud CLIs, so exec credential plugins do not work in it:
+   use tokens or client certificates. The kubeconfig is read again on every
+   call, so rotating the Secret needs no restart.
+
+3. Deploy the server (pin `newTag` in `deploy/mcp/kustomization.yaml` to a
+   release):
+
+   ```bash
+   kubectl apply -k deploy/mcp
+   ```
+
+4. Give the agent a token with the `kubectl-fleet-mcp` audience. An ordinary
+   service account token is refused: its audience is the API server.
+
+   ```yaml
+   # in the agent's pod spec
+   volumes:
+     - name: fleet-token
+       projected:
+         sources:
+           - serviceAccountToken:
+               audience: kubectl-fleet-mcp
+               expirationSeconds: 3600
+               path: token
+   ```
+
+   The agent sends `Authorization: Bearer <contents of token>` and re-reads the
+   file as the kubelet rotates it. To admit only named agents, add
+   `--allow-user=system:serviceaccount:NAMESPACE:NAME` to the Deployment's
+   args.
+
+## Tools
+
+Every tool is read-only and idempotent. Every tool accepts:
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `contexts` | string[] | regexes selecting contexts by name, any may match (default: all the server exposes) |
+| `exclude` | string | regex of context names to leave out |
+| `cursor` | string | `nextCursor` from a truncated result; keep every other argument the same |
+
+Every result carries:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `items` | array | this page of results |
+| `total` | int | items across all pages |
+| `truncated` | bool | more pages follow |
+| `nextCursor` | string | pass as `cursor` for the next page |
+| `errors` | `{context, cause, error}[]` | contexts that failed; `cause` is short (`connection refused`, `timed out`, `forbidden`) |
+| `warnings` | string[] | data that is present but incomplete |
+
+Tool names and result fields are stable: fields may be added, none renamed or
+removed.
+
+### fleet_contexts
+
+The kubeconfig contexts the server can query. Argument `check` (bool) probes
+each API server.
+
+Item: `context`, `cluster`, `namespace`, `user`, and with `check`:
+`reachable`, `version`, `latencyMs`, `cause`, `error`. A probe failure is item
+data here, not an entry in `errors`.
+
+### fleet_status
+
+Per-cluster health. Arguments: `problemsOnly` (bool, keep only clusters with
+NotReady nodes or Pending, Failed or crashlooping pods), `since` (Go duration:
+also count container restarts in that window).
+
+Item: `context`, `status` with `serverVersion`, `nodesReady`, `nodesTotal`,
+`podsRunning`, `podsPending`, `podsCrashLoop`, `podsFailed`, `podsTotal`,
+`containersRestartedInWindow`, `topNoisyNamespaces`. The `status` object is
+the record of `kubectl fleet status -o json`.
+
+### fleet_problems
+
+What needs attention, most severe first. Arguments: `pendingFor` (Go
+duration, default `5m`: a pod Pending this long is stuck), `expectVersion`
+(`1.30` matches any 1.30.x: flag control planes and kubelets on anything else).
+
+Item: `context`, `kind`, `message`, `count`. Kinds in severity order:
+`failed`, `uninspected`, `nodesNotReady`, `crashLoop`, `stuckPending`,
+`version`, `partial` (informational). An empty list is a healthy fleet.
+
+### fleet_versions
+
+Version inventory. Item: `context`, `versions` with `controlPlane`, and
+`kubelets`, `osImages`, `kernels`, `containerRuntimes`, `architectures` as
+`{value, nodes}` counts, and kube-system `components` as `{name, kind, version}`.
+The result also has `skew`: for every component running more than one
+version across the selected clusters, `{component, version, clusters}` rows.
+
+### fleet_report
+
+The fleet report. Arguments as `fleet_problems`. The result has
+`generatedAt`, `needsAttention`, and `summary` (clusters, reachable, node and
+pod totals, control plane and kubelet versions, zones, instance types,
+provisioners) over every selected cluster whatever the page. Item: `context`,
+`cluster` (the per-cluster record of `kubectl fleet report -o json`) and that
+cluster's own `attention` items.
+
+### fleet_get
+
+Objects of one kind, like `kubectl get -o json`. Arguments: `kind` (required,
+as kubectl takes it: `pods`, `deploy`, `ingresses.networking.k8s.io`), `name`,
+`namespace` (default: each context's own, else `default`), `allNamespaces`,
+`labelSelector`, `fieldSelector`, `limit` (objects per context, default 100,
+max 500; a context with more gets a warning).
+
+Item: `context`, `object`, `redacted` (what was removed), `omitted` (set when
+one object alone is over the size cap: `object` is cut to its identity). The
+result's `resource` is the kind as resolved (`deployments.apps`).
+
+Only allowlisted kinds are served: core workload, networking, storage and
+scheduling kinds, events, and Karpenter NodePools and NodeClaims. Add more
+with `--allow-kind resource.group`. A refused kind's error lists the allowed
+ones.
+
+## Security model
+
+- **No writes leave the process.** Every client built for a fleet cluster
+  passes a transport guard that fails any request but a GET before it is
+  sent. It also refuses the `exec`, `attach`, `portforward` and `proxy`
+  subresources, which can be reached with a GET. The only non-GET request the
+  server ever makes is the TokenReview that authenticates HTTP callers, sent
+  only to the cluster the server runs in, on a separate client allowed exactly
+  that one request.
+- **Secrets are never read.** `fleet_get` refuses them whatever the flags, and
+  `--allow-kind secrets` is an error. The shipped ClusterRole does not grant
+  them either.
+- **Redaction.** `fleet_get` drops ConfigMap `data` and `binaryData`, the
+  value of every container env var (references such as `secretKeyRef` stay),
+  the `last-applied-configuration` annotation and `managedFields`. Other
+  fields can still hold sensitive values (container args, CRD specs): keep the
+  allowlist tight.
+- **Least privilege in the cluster.** `deploy/fleet-reader` grants only get,
+  list and watch on the allowlisted kinds. Use it, not cluster-admin, in the
+  server's kubeconfig. RBAC cannot hide ConfigMap data, so redaction is what
+  keeps it from agents.
+- **HTTP auth.** Bearer tokens are checked with a TokenReview and must carry
+  the `kubectl-fleet-mcp` audience (`--audience`), so a pod's default token is
+  not enough. `--allow-user` narrows to named identities. Verdicts are cached
+  for 30 seconds by token hash. `--auth none` is refused off loopback.
+- **Scope.** `--contexts` and `--exclude` on the server bound what any call can
+  reach; a call's own `contexts` only narrows within them.
+- **Bounded work.** Each cluster gets `--cluster-timeout` (20s) per call, a
+  cancelled call stops waiting at once, and each result is capped at
+  `--max-bytes`.
+
+What it does not protect against: an agent reading what the allowlist serves
+and repeating it elsewhere. Treat everything the tools return as visible to
+the model and its provider.
+
+## Server flags
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--contexts`, `--exclude` | all | contexts the server exposes |
+| `--parallelism` | 16 | contexts queried at once per call |
+| `--cluster-timeout` | 20s | longest one cluster may take in a call |
+| `--max-bytes` | 32768 | cap on one result's JSON |
+| `--allow-kind` | | extra `resource.group` for `fleet_get` |
+| `--http` | | serve streamable HTTP on this address instead of stdio |
+| `--auth` | tokenreview | `tokenreview`, or `none` on loopback only |
+| `--audience` | kubectl-fleet-mcp | audience a token must carry; `""` accepts the API server's |
+| `--allow-user` | any | only these authenticated users |
+| `--auth-context` | in-cluster | kubeconfig context that reviews tokens |
+
+kubectl's global flags (`--kubeconfig`, `--as`, `--request-timeout`, ...)
+apply as on every other command.
