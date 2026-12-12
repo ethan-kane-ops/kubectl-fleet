@@ -46,6 +46,28 @@ archives:
       - src: build/man/*.1
         dst: man
 
+# Container image for `kubectl fleet mcp --http` in a cluster (deploy/mcp).
+# ko builds it from the kubectl-fleet build above, no Dockerfile: a static
+# base, running as a non-root user.
+kos:
+  - id: kubectl-fleet
+    build: kubectl-fleet
+    repositories:
+      - ghcr.io/ethan-kane-ops/kubectl-fleet
+    base_image: cgr.dev/chainguard/static
+    platforms:
+      - linux/amd64
+      - linux/arm64
+    tags:
+      - "{{ .Tag }}"
+      - latest
+    bare: true
+    preserve_import_paths: false
+    sbom: none
+    labels:
+      org.opencontainers.image.source: https://github.com/ethan-kane-ops/kubectl-fleet
+      org.opencontainers.image.licenses: Apache-2.0
+
 checksum:
   name_template: "checksums.txt"
 
