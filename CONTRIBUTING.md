@@ -42,13 +42,14 @@ just e2e-down         # delete the e2e kind clusters
 just e2e              # full loop: up, test, always tear down after (what CI runs)
 ```
 
-`docs/` is generated from the cobra command tree, not hand-written. Run
+`docs/kubectl_fleet*.md` is generated from the cobra command tree, not
+hand-written (`docs/mcp.md` is the exception). Run
 `just docs` after adding or changing a subcommand or flag, and commit the
 result. CI fails the build if `docs/` is out of sync with the code
 (`go run ./cmd/gendocs && git diff --exit-code docs`).
 
 `just e2e` builds the real binary and runs it as a subprocess against two
-real kind clusters (`fleet-e2e-a`/`fleet-e2e-b`), one seeded with a healthy
+real kind clusters (`kf-a`/`kf-b`), one seeded with a healthy
 deployment and one with a crash-looping one, so `status`/`get`/`--strict`
 are exercised against real API servers instead of fakes. It's excluded from
 `just check` (heavier: needs Docker, ~1-2 min) and runs as its own parallel

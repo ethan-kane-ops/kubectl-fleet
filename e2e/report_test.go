@@ -32,7 +32,7 @@ func TestE2E_Report(t *testing.T) {
 	// As in TestE2E_Status, poll until the crashlooping pod is caught in
 	// its back-off state.
 	ok := eventually(crashloopWaitTimeout, 3*time.Second, func() bool {
-		doc, code = runJSON[reportDoc](t, "report", "--contexts", "^kind-fleet-e2e-")
+		doc, code = runJSON[reportDoc](t, "report", "--contexts", "^kind-kf-")
 		return code == 2 && crashloopIn(contextB)
 	})
 	if !ok {

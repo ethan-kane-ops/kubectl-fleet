@@ -24,8 +24,8 @@ import (
 )
 
 const (
-	contextA = "kind-fleet-e2e-a"
-	contextB = "kind-fleet-e2e-b"
+	contextA = "kind-kf-a"
+	contextB = "kind-kf-b"
 )
 
 var (

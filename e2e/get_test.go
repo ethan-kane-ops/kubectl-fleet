@@ -18,7 +18,7 @@ type objectList struct {
 }
 
 func TestE2E_Get(t *testing.T) {
-	list, code := runJSON[objectList](t, "get", "deploy", "api", "-n", "payments", "--contexts", "^kind-fleet-e2e-")
+	list, code := runJSON[objectList](t, "get", "deploy", "api", "-n", "payments", "--contexts", "^kind-kf-")
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
 	}

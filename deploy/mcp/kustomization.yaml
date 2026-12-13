@@ -1,0 +1,17 @@
+# kubectl fleet mcp --http, run in one cluster to serve agents there. It
+# reads the fleet through a kubeconfig in the Secret kubectl-fleet-kubeconfig
+# (see docs/mcp.md), and checks callers' tokens against this cluster's API
+# server with TokenReview.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kubectl-fleet
+resources:
+  - namespace.yaml
+  - serviceaccount.yaml
+  - tokenreview-rbac.yaml
+  - deployment.yaml
+  - service.yaml
+  - networkpolicy.yaml
+images:
+  - name: ghcr.io/ethan-kane-ops/kubectl-fleet
+    newTag: latest

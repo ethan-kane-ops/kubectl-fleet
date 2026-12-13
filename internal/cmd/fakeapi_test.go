@@ -44,9 +44,14 @@ type fakeCluster struct {
 	systemDaemonSets  map[string]string
 	// forbidden paths answer 403 Forbidden, as without RBAC.
 	forbidden map[string]bool
+	// core adds namespaced core/v1 resources (configmaps, secrets, ...) to
+	// discovery, each serving these objects; every object needs
+	// metadata.namespace. Lists honour limit with a continue token.
+	core map[string][]map[string]any
 
 	mu       sync.Mutex
 	requests []string
+	methods  []string          // "METHOD path" per request
 	accept   map[string]string // last Accept header per path
 }
 
@@ -68,6 +73,12 @@ func (f *fakeCluster) paths() []string {
 	return append([]string{}, f.requests...)
 }
 
+func (f *fakeCluster) methodsSeen() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string{}, f.methods...)
+}
+
 func (f *fakeCluster) acceptFor(path string) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -77,6 +88,7 @@ func (f *fakeCluster) acceptFor(path string) string {
 func (f *fakeCluster) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.requests = append(f.requests, r.URL.Path+"?"+r.URL.RawQuery)
+	f.methods = append(f.methods, r.Method+" "+r.URL.Path)
 	if f.accept == nil {
 		f.accept = map[string]string{}
 	}
@@ -122,13 +134,18 @@ func (f *fakeCluster) serve(w http.ResponseWriter, r *http.Request) {
 	case f.widgetGroup != "" && p == "/apis/"+f.widgetGroup+"/v1/widgets":
 		writeJSON(w, map[string]any{"kind": "WidgetList", "apiVersion": f.widgetGroup + "/v1", "metadata": map[string]any{}, "items": []any{}})
 	case p == "/api/v1":
-		writeJSON(w, map[string]any{
-			"kind": "APIResourceList", "groupVersion": "v1",
-			"resources": []map[string]any{
-				{"name": "pods", "singularName": "pod", "namespaced": true, "kind": "Pod", "shortNames": []string{"po"}, "verbs": []string{"get", "list"}},
-				{"name": "nodes", "singularName": "node", "namespaced": false, "kind": "Node", "verbs": []string{"get", "list"}},
-			},
-		})
+		resources := []map[string]any{
+			{"name": "pods", "singularName": "pod", "namespaced": true, "kind": "Pod", "shortNames": []string{"po"}, "verbs": []string{"get", "list"}},
+			{"name": "nodes", "singularName": "node", "namespaced": false, "kind": "Node", "verbs": []string{"get", "list"}},
+		}
+		for name := range f.core {
+			singular := strings.TrimSuffix(name, "s")
+			resources = append(resources, map[string]any{"name": name, "singularName": singular, "namespaced": true,
+				"kind": strings.ToUpper(singular[:1]) + singular[1:], "verbs": []string{"get", "list"}})
+		}
+		writeJSON(w, map[string]any{"kind": "APIResourceList", "groupVersion": "v1", "resources": resources})
+	case strings.HasPrefix(p, "/api/v1/") && f.core[strings.TrimPrefix(p, "/api/v1/")] != nil:
+		f.listCore(w, r, strings.TrimPrefix(p, "/api/v1/"), "")
 	case p == "/api/v1/nodes":
 		f.listNodes(w, r)
 	case p == "/apis/apps/v1/namespaces/kube-system/deployments":
@@ -144,12 +161,47 @@ func (f *fakeCluster) serve(w http.ResponseWriter, r *http.Request) {
 			f.listPods(w, r, parts[0])
 		case len(parts) == 3 && parts[1] == "pods":
 			f.getPod(w, r, parts[0], parts[2])
+		case len(parts) == 2 && f.core[parts[1]] != nil:
+			f.listCore(w, r, parts[1], parts[0])
+		case len(parts) == 3 && f.core[parts[1]] != nil:
+			for _, o := range f.core[parts[1]] {
+				meta := o["metadata"].(map[string]any)
+				if meta["namespace"] == parts[0] && meta["name"] == parts[2] {
+					writeJSON(w, o)
+					return
+				}
+			}
+			w.WriteHeader(http.StatusNotFound)
+			writeJSON(w, map[string]any{"kind": "Status", "apiVersion": "v1", "status": "Failure", "reason": "NotFound", "code": 404, "metadata": map[string]any{}})
 		default:
 			http.NotFound(w, r)
 		}
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// listCore lists f.core[resource] in ns (all namespaces when ""), paged
+// by limit, honouring a metadata.name field selector.
+func (f *fakeCluster) listCore(w http.ResponseWriter, r *http.Request, resource, ns string) {
+	name := strings.TrimPrefix(r.URL.Query().Get("fieldSelector"), "metadata.name=")
+	var match []any
+	for _, o := range f.core[resource] {
+		meta := o["metadata"].(map[string]any)
+		if (ns == "" || meta["namespace"] == ns) && (name == "" || meta["name"] == name) {
+			match = append(match, o)
+		}
+	}
+	start, _ := strconv.Atoi(r.URL.Query().Get("continue"))
+	end := len(match)
+	if limit, _ := strconv.Atoi(r.URL.Query().Get("limit")); limit > 0 && start+limit < end {
+		end = start + limit
+	}
+	meta := map[string]any{}
+	if end < len(match) {
+		meta["continue"] = strconv.Itoa(end)
+	}
+	writeJSON(w, map[string]any{"kind": "List", "apiVersion": "v1", "metadata": meta, "items": match[start:end]})
 }
 
 func (f *fakeCluster) listPods(w http.ResponseWriter, r *http.Request, ns string) {

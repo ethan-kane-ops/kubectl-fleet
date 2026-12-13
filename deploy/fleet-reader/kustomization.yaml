@@ -1,0 +1,7 @@
+# Apply to every cluster the MCP server reads. It creates the read-only
+# identity whose token goes into the server's kubeconfig (docs/mcp.md).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - clusterrole.yaml
+  - serviceaccount.yaml

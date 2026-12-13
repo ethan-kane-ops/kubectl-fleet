@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  # goreleaser pushes the image to ghcr.io (kos in .goreleaser.yaml).
+  packages: write
 
 jobs:
   goreleaser:
@@ -19,6 +21,11 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - uses: goreleaser/goreleaser-action@v7
         with:
           version: latest
