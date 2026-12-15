@@ -80,6 +80,9 @@ e2e-up:
     KUBECONFIG=/tmp/kubectl-fleet-e2e-a.kubeconfig:/tmp/kubectl-fleet-e2e-b.kubeconfig kubectl config view --flatten > {{ e2e_kubeconfig }}
     kubectl --kubeconfig {{ e2e_kubeconfig }} --context kind-{{ e2e_cluster_a }} apply -f e2e/fixtures/healthy.yaml
     kubectl --kubeconfig {{ e2e_kubeconfig }} --context kind-{{ e2e_cluster_a }} apply -f e2e/fixtures/mcp.yaml
+    kubectl --kubeconfig {{ e2e_kubeconfig }} --context kind-{{ e2e_cluster_a }} apply -f e2e/fixtures/logs.yaml
+    # Ready before any test runs, or a pending pod reads as a problem on kf-a.
+    kubectl --kubeconfig {{ e2e_kubeconfig }} --context kind-{{ e2e_cluster_a }} -n payments wait --for=condition=Ready pod/chatty pod/injector --timeout=180s
     kubectl --kubeconfig {{ e2e_kubeconfig }} --context kind-{{ e2e_cluster_b }} apply -f e2e/fixtures/crashloop.yaml
     for name in {{ e2e_cluster_a }} {{ e2e_cluster_b }}; do
         kubectl --kubeconfig {{ e2e_kubeconfig }} --context "kind-$name" apply -k deploy/fleet-reader

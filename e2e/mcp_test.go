@@ -161,7 +161,7 @@ func exerciseTools(t *testing.T, cs *mcp.ClientSession) {
 	all := map[string]any{"contexts": []string{"^kind-kf-"}}
 
 	tools, err := cs.ListTools(context.Background(), nil)
-	if err != nil || len(tools.Tools) != 6 {
+	if err != nil || len(tools.Tools) != 7 {
 		t.Fatalf("tools/list: %v, %d tools", err, len(tools.Tools))
 	}
 
@@ -331,6 +331,10 @@ func TestE2E_MCPWithReaderRole(t *testing.T) {
 	versions, _ := callTool[cmd.VersionsResult](t, cs, "fleet_versions", nil)
 	if len(versions.Warnings) != 0 || len(versions.Errors) != 0 {
 		t.Errorf("fleet_versions as reader: warnings %v errors %+v", versions.Warnings, versions.Errors)
+	}
+	logs := waitForLogs(t, cs, map[string]any{"pod": "chatty", "namespace": "payments"}, 2)
+	if len(logs.Errors) != 0 || len(logs.Items) != 2 {
+		t.Errorf("fleet_logs as reader: %+v", logs)
 	}
 	for _, kind := range []string{"pods", "deployments", "configmaps", "cronjobs", "events", "nodes", "ingresses"} {
 		got, msg := callTool[cmd.GetResult](t, cs, "fleet_get", map[string]any{"kind": kind, "allNamespaces": true, "limit": 5})

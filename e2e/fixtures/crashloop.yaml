@@ -22,7 +22,7 @@ spec:
         - name: crashy
           image: busybox:stable
           imagePullPolicy: IfNotPresent
-          command: ["sh", "-c", "exit 1"]
+          command: ["sh", "-c", "echo crashy boot attempt; exit 1"]
           resources:
             requests:
               cpu: 10m
