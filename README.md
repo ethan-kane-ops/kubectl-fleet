@@ -287,9 +287,10 @@ alert only on `2`.
 ## AI agents (MCP)
 
 `kubectl fleet mcp` serves the same fleet views to AI agents over the Model
-Context Protocol: six read-only tools (`fleet_contexts`, `fleet_status`,
-`fleet_problems`, `fleet_versions`, `fleet_report`, `fleet_get`) across every
-context in your kubeconfig.
+Context Protocol: seven read-only tools (`fleet_contexts`, `fleet_status`,
+`fleet_problems`, `fleet_versions`, `fleet_report`, `fleet_get`, `fleet_logs`)
+across every context in your kubeconfig. `fleet_logs` returns bounded,
+redacted log lines marked as untrusted workload output.
 
 ```bash
 # Claude Code, over stdio with your kubeconfig
