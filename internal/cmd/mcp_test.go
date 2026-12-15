@@ -111,7 +111,7 @@ func TestMCPListsReadOnlyTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{toolContexts: true, toolStatus: true, toolProblems: true, toolVersions: true, toolReport: true, toolGet: true}
+	want := map[string]bool{toolContexts: true, toolStatus: true, toolProblems: true, toolVersions: true, toolReport: true, toolGet: true, toolLogs: true}
 	for _, tool := range res.Tools {
 		if !want[tool.Name] {
 			t.Errorf("unexpected tool %q", tool.Name)
@@ -451,6 +451,12 @@ func TestMCPRejectsBadArguments(t *testing.T) {
 		{toolGet, map[string]any{"kind": "pods", "labelSelector": "a in (b"}, "labelSelector"},
 		{toolGet, map[string]any{"kind": "pods/log"}, "not a resource name"},
 		{toolStatus, map[string]any{"contexts": "not-a-list"}, "contexts"},
+		{toolLogs, map[string]any{}, "pod or labelSelector"},
+		{toolLogs, map[string]any{"pod": "a", "labelSelector": "b=c"}, "cannot be combined"},
+		{toolLogs, map[string]any{"pod": "a", "tailLines": 5000}, "tailLines"},
+		{toolLogs, map[string]any{"pod": "a", "maxPods": 50}, "maxPods"},
+		{toolLogs, map[string]any{"pod": "a", "since": "yesterday"}, "since"},
+		{toolLogs, map[string]any{"pod": "a/log"}, "not a pod name"},
 	} {
 		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tc.tool, Arguments: tc.args})
 		if err != nil {
@@ -495,6 +501,9 @@ func TestMCPNoWriteLeavesTheProcess(t *testing.T) {
 		}
 	}
 	if _, err := call[GetResult](t, cs, toolGet, map[string]any{"kind": "configmaps", "contexts": []string{"^a$"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call[LogsResult](t, cs, toolLogs, map[string]any{"labelSelector": "app", "allNamespaces": true, "contexts": []string{"^a$"}}); err != nil {
 		t.Fatal(err)
 	}
 
