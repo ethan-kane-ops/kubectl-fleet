@@ -140,6 +140,36 @@ func TestReadOnlyAllowsOnlyTheNamedException(t *testing.T) {
 	}
 }
 
+// TestReadOnlyRefusesFollowedLogs: a log read is a GET, but a followed one
+// never ends, so it is refused before it is sent; a bounded read passes.
+func TestReadOnlyRefusesFollowedLogs(t *testing.T) {
+	cfg, rec := guardedConfig(t)
+	cs, err := kubernetes.NewForConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	pods := cs.CoreV1().Pods("d")
+	if _, err := pods.GetLogs("p", &corev1.PodLogOptions{Follow: true}).Stream(ctx); !errors.Is(err, ErrNotReadOnly) {
+		t.Fatalf("followed log: err = %v, want ErrNotReadOnly", err)
+	}
+	if err := cs.CoreV1().RESTClient().Get().AbsPath("/api/v1/namespaces/d/pods/p/log").Param("follow", "1").Do(ctx).Error(); !errors.Is(err, ErrNotReadOnly) {
+		t.Fatalf("follow=1: err = %v, want ErrNotReadOnly", err)
+	}
+	if got := rec.requests(); len(got) != 0 {
+		t.Fatalf("requests reached the server: %v", got)
+	}
+	tail := int64(10)
+	body, err := pods.GetLogs("p", &corev1.PodLogOptions{TailLines: &tail}).Stream(ctx)
+	if err != nil {
+		t.Fatalf("bounded log read: %v", err)
+	}
+	_ = body.Close()
+	if got := rec.requests(); len(got) != 1 || got[0] != "GET /api/v1/namespaces/d/pods/p/log" {
+		t.Fatalf("requests = %v", got)
+	}
+}
+
 func TestSubresource(t *testing.T) {
 	for path, want := range map[string]string{
 		"/api/v1/namespaces/d/pods/p/exec":               "exec",
