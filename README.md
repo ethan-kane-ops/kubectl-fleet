@@ -269,9 +269,10 @@ kubectl fleet report -o json                                       # for scripts
 Attention items, most severe first: contexts that failed (including any
 `--skip-unreachable` skipped), clusters whose nodes or pods could not be
 listed, NotReady nodes, crashlooping pods, pods Pending longer than
-`--pending-for` (default `5m`), pods in phase Failed (a finished Job's failed
-pods count until deleted), and control planes or kubelets off
-`--expect-version` (`1.30` matches any `1.30.x`). Zones, instance types and
+`--pending-for` (default `5m`), and control planes or kubelets off
+`--expect-version` (`1.30` matches any `1.30.x`). Pods in phase Failed and
+partial kube-system data are listed as information only and never change the
+exit code. Zones, instance types and
 provisioners (Karpenter NodePool, EKS node group, other) come from standard
 node labels, at no extra API cost.
 

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	netv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
@@ -112,6 +113,26 @@ func TestKustomizeNamespaceReachesTokenReviewBinding(t *testing.T) {
 		}
 		if !strings.Contains(string(out), "namespace: "+want) {
 			t.Errorf("namespace %q: workloads not in %s:\n%s", ns, want, out)
+		}
+	}
+}
+
+// TestProbesKeepTheServerInRotation: both probes use /healthz, so no
+// fleet-wide credential or cluster outage pulls the only replica out of the
+// Service. /readyz is a signal for alerting, not a probe.
+func TestProbesKeepTheServerInRotation(t *testing.T) {
+	b, err := os.ReadFile("../../deploy/mcp/deployment.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d appsv1.Deployment
+	if err := yaml.UnmarshalStrict(b, &d); err != nil {
+		t.Fatal(err)
+	}
+	c := d.Spec.Template.Spec.Containers[0]
+	for name, p := range map[string]*corev1.Probe{"readinessProbe": c.ReadinessProbe, "livenessProbe": c.LivenessProbe} {
+		if p == nil || p.HTTPGet == nil || p.HTTPGet.Path != "/healthz" {
+			t.Errorf("%s = %+v, want an httpGet on /healthz", name, p)
 		}
 	}
 }

@@ -140,18 +140,20 @@ example above is a month). Once they do, every tool answers `unauthorized` for
 every context while the process keeps running. Two signals say so:
 
 - `GET /readyz` returns 200 while at least one context answers an authenticated
-  read, and 503 when none does. The Deployment's readiness probe uses it, so a
-  server with no usable credential goes NotReady. The state is refreshed every
-  10 seconds in the background; a probe never waits on a cluster. The body has
-  counts only (`ok: 2 of 3 fleet contexts usable`): the endpoint is
-  unauthenticated.
+  read, and 503 when none does. The state is refreshed every 10 seconds in the
+  background; a request never waits on a cluster. The body has counts only
+  (`ok: 2 of 3 fleet contexts usable`): the endpoint is unauthenticated. Alert
+  on it (a blackbox probe or a scrape of the status code), not on the pod's
+  readiness.
 - The server logs when a context becomes unusable, with the cause
   (`mcp: fleet context "prod-eu-1" unusable: unauthorized`), when it recovers,
   and when no context is usable. Each change is logged once.
 
-One bad cluster does not make the server unready, and `GET /healthz` (the
-liveness probe) never looks at a cluster, so an expired token never restarts the
-pod. Rotate by replacing the Secret; the kubeconfig is re-read on every call.
+The Deployment's readiness and liveness probes both use `GET /healthz`, which
+never looks at a cluster. One bad cluster, or every credential expiring at once,
+therefore neither pulls the only replica out of the Service nor restarts it:
+agents still reach the server and see `unauthorized` in each result's `errors`
+rather than a refused connection. Rotate by replacing the Secret; the kubeconfig is re-read on every call.
 Renew tokens before they expire with a scheduled job that re-runs
 `kubectl create token` and updates the Secret.
 
@@ -195,9 +197,9 @@ either setup.
   the mesh times out while agents outside it keep working. The shipped policy
   admits it. Callers are still authenticated by their bearer token, and an
   Istio `AuthorizationPolicy` can narrow who may connect.
-- **No mesh, or sidecar mode.** Nothing listens on 15008, so the entry admits
-  nothing. To keep the policy to the MCP port alone, delete the `15008` port
-  from `deploy/mcp/networkpolicy.yaml`, for example with a kustomize patch:
+- **No mesh.** Nothing listens on 15008, so the entry admits nothing. To keep
+  the policy to the MCP port alone, delete the `15008` port from
+  `deploy/mcp/networkpolicy.yaml`, for example with a kustomize patch:
 
   ```yaml
   patches:
@@ -206,6 +208,10 @@ either setup.
         - op: remove
           path: /spec/ingress/0/ports/1
   ```
+
+  Keep the port when the server runs with a sidecar and callers are in an
+  ambient mesh: ambient callers reach sidecar pods over 15008 too
+  ([Istio: ambient and NetworkPolicy](https://istio.io/latest/docs/ambient/usage/networkpolicy/)).
 
 ## Tools
 
@@ -230,7 +236,7 @@ Every result carries:
 
 A single item bigger than the cap is cut down and marked with `omitted`, never
 passed through whole (`fleet_get`, `fleet_versions`, `fleet_report`). `errors`
-and `warnings` are repeated on every page and are not cut.
+and `warnings` are repeated on every page and are not counted against the cap.
 
 Tool names and result fields are stable: fields may be added, none renamed or
 removed.
@@ -263,11 +269,13 @@ duration, default `5m`: a pod Pending this long is stuck), `expectVersion`
 
 Item: `context`, `kind`, `message`, `count`. Kinds in severity order:
 `failed`, `uninspected`, `nodesNotReady`, `crashLoop`, `stuckPending`,
-`podsFailed`, `version`, `partial` (informational). An empty list is a healthy
-fleet. `podsFailed` counts pods in phase Failed, as `fleet_status` does: a
-cluster `fleet_status` keeps under `problemsOnly` for Failed pods shows up
-here too. Failed Job pods stay Failed until deleted, so clean them up (or set
-`ttlSecondsAfterFinished` on the Job) to clear the item.
+`podsFailed`, `version`, `partial`. `podsFailed` and `partial` are
+informational. `podsFailed` counts pods in phase Failed, as `fleet_status`
+does, so a cluster `fleet_status` keeps under `problemsOnly` for Failed pods
+shows up here too. Evicted and finished Job pods stay Failed until deleted, so
+the item is informational; clean them up (or set `ttlSecondsAfterFinished` on
+the Job) to clear it. An empty list, or one of informational items only, is a
+healthy fleet, and `fleet_report`'s `needsAttention` stays false.
 
 ### fleet_versions
 
@@ -399,7 +407,7 @@ the model and its provider.
 | `--contexts`, `--exclude` | all | contexts the server exposes |
 | `--parallelism` | 16 | contexts queried at once per call |
 | `--cluster-timeout` | 20s | longest one cluster may take in a call |
-| `--max-bytes` | 32768 | cap on one result's JSON |
+| `--max-bytes` | 32768 | cap on one result's JSON, except errors and warnings |
 | `--allow-kind` | | extra `resource.group` for `fleet_get` |
 | `--http` | | serve streamable HTTP on this address instead of stdio |
 | `--auth` | tokenreview | `tokenreview`, or `none` on loopback only |

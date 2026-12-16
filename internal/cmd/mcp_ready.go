@@ -29,8 +29,10 @@ const readinessTimeout = 5 * time.Second
 // tool answer "unauthorized" while the process stays up; this is what
 // notices, for /readyz and the log.
 //
-// A context is usable when an authenticated read succeeds, which /version
-// does not show: API servers answer it without credentials.
+// A context is usable when a read of the node list succeeds. An expired
+// token gets 401 on any request, /version included; the node list is
+// chosen because it also catches 403, a credential the cluster no longer
+// authorises.
 type fleetHealth struct {
 	f   *fleetMCP
 	log io.Writer

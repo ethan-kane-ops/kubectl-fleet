@@ -74,7 +74,7 @@ func newFleetMCPServer(f *fleetMCP) *mcp.Server {
 		"Per-cluster health: control-plane version, Ready/total nodes, running, pending, failed and crashlooping pods, and the noisiest namespaces. problemsOnly keeps only unhealthy clusters."),
 		f.status)
 	mcp.AddTool(srv, tool(toolProblems, "Fleet problems",
-		"What needs attention across the fleet, most severe first: failed or uninspectable clusters, NotReady nodes, crashlooping pods, pods stuck Pending, pods in phase Failed (finished Job pods count until deleted), version drift from expectVersion. An empty list means a healthy fleet."),
+		"What needs attention across the fleet, most severe first: failed or uninspectable clusters, NotReady nodes, crashlooping pods, pods stuck Pending, pods in phase Failed (informational: evicted and finished Job pods stay Failed until deleted), version drift from expectVersion. An empty list means a healthy fleet."),
 		f.problems)
 	mcp.AddTool(srv, tool(toolVersions, "Fleet versions",
 		"Version inventory per cluster: control plane, kubelets, OS image, kernel, container runtime, architecture and kube-system components. skew lists every component running more than one version across the fleet."),

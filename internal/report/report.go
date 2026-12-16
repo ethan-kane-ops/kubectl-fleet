@@ -20,6 +20,8 @@ const (
 	KindNotReady     Kind = "nodesNotReady"
 	KindCrashLoop    Kind = "crashLoop"
 	KindStuckPending Kind = "stuckPending"
+	// KindPodsFailed is informational and never makes a report need
+	// attention: evicted and failed Job pods persist until deleted.
 	KindPodsFailed   Kind = "podsFailed"
 	KindVersion      Kind = "version"
 	// KindPartial is informational and never makes a report need attention.
@@ -37,7 +39,7 @@ type Item struct {
 }
 
 // Counts reports whether the item makes the report need attention.
-func (i Item) Counts() bool { return i.Kind != KindPartial }
+func (i Item) Counts() bool { return i.Kind != KindPartial && i.Kind != KindPodsFailed }
 
 // Result is one context's outcome: its Cluster, or the cause of its failure.
 type Result struct {

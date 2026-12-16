@@ -221,7 +221,8 @@ func TestMCPProblems(t *testing.T) {
 
 // TestMCPProblemsAgreeWithStatus: a cluster fleet_status keeps under
 // problemsOnly appears in fleet_problems, and a healthy one in neither.
-// Failed pods are a problem in both.
+// Failed pods are listed in both, but informational: the report does not
+// need attention for them alone.
 func TestMCPProblemsAgreeWithStatus(t *testing.T) {
 	failed := &fakeCluster{pods: []fakePod{{"default", "web"}, {"default", "dnsprobe"}}, nodes: 1, failedPods: map[string]bool{"dnsprobe": true}}
 	ok := &fakeCluster{pods: []fakePod{{"default", "web"}}, nodes: 1}
@@ -249,7 +250,7 @@ func TestMCPProblemsAgreeWithStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !rep.NeedsAttention || rep.Summary.PodsFailed != 1 {
+	if rep.NeedsAttention || rep.Summary.PodsFailed != 1 {
 		t.Errorf("report needsAttention=%v summary=%+v", rep.NeedsAttention, rep.Summary)
 	}
 }

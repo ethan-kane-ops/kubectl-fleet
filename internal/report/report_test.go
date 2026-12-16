@@ -70,6 +70,15 @@ func TestBuildAttention(t *testing.T) {
 	}
 }
 
+func TestBuildFailedPodsOnlyIsInformational(t *testing.T) {
+	c := healthy("v1.30.4")
+	c.PodsFailed = 3
+	r := Build(t0, Selection{PendingFor: "5m"}, []Result{{Context: "a", Cluster: c}})
+	if len(r.Attention) != 1 || r.Attention[0].Kind != KindPodsFailed || r.NeedsAttention() {
+		t.Errorf("failed pods are listed but never make the report need attention: %+v", r.Attention)
+	}
+}
+
 func TestBuildFailedPodsWithoutPodListAreNotCounted(t *testing.T) {
 	c := healthy("v1.30.4")
 	c.PodsForbidden, c.PodsFailed = true, 4

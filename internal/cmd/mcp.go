@@ -96,7 +96,7 @@ func newMCPCmd(kubeFlags *genericclioptions.ConfigFlags) *cobra.Command {
 	fl.StringVar(&o.exclude, "exclude", "", "regex of context names the server never exposes")
 	fl.IntVar(&o.parallelism, "parallelism", 16, "max contexts queried at once by one tool call (0=unbounded)")
 	fl.DurationVar(&o.clusterTimeout, "cluster-timeout", 20*time.Second, "longest one cluster may take within a tool call; a slower cluster is reported as failed")
-	fl.IntVar(&o.maxBytes, "max-bytes", 32*1024, "cap on one tool result's JSON; longer results are paged with a cursor")
+	fl.IntVar(&o.maxBytes, "max-bytes", 32*1024, "cap on one tool result's JSON, except errors and warnings; longer results are paged with a cursor")
 	fl.StringArrayVar(&o.allowKinds, "allow-kind", nil, "also serve this kind through fleet_get, as resource.group (applications.argoproj.io); repeatable. Secrets are always refused")
 	fl.StringVar(&o.httpAddr, "http", "", "serve streamable HTTP on this address (:8080, 127.0.0.1:8080) instead of stdio")
 	fl.StringVar(&o.auth, "auth", authTokenReview, "HTTP auth: tokenreview (bearer token checked by a Kubernetes TokenReview) or none (loopback addresses only)")
