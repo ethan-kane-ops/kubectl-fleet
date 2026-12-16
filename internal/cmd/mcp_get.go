@@ -276,7 +276,7 @@ func (f *fleetMCP) omit(it GetItem) GetItem {
 	}
 	id["metadata"] = meta
 	it.Object = id
-	it.Omitted = fmt.Sprintf("object is %d bytes, over the %d byte result cap; read it with kubectl, or narrow the query", len(b), f.maxBytes)
+	it.Omitted = omittedNote("object", len(b), f.maxBytes)
 	return it
 }
 

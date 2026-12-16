@@ -178,6 +178,10 @@ Every result carries:
 | `errors` | `{context, cause, error}[]` | contexts that failed; `cause` is short (`connection refused`, `timed out`, `forbidden`) |
 | `warnings` | string[] | data that is present but incomplete |
 
+A single item bigger than the cap is cut down and marked with `omitted`, never
+passed through whole (`fleet_get`, `fleet_versions`, `fleet_report`). `errors`
+and `warnings` are repeated on every page and are not cut.
+
 Tool names and result fields are stable: fields may be added, none renamed or
 removed.
 
@@ -222,6 +226,8 @@ Version inventory. Item: `context`, `versions` with `controlPlane`, and
 `{value, nodes}` counts, and kube-system `components` as `{name, kind, version}`.
 The result also has `skew`: for every component running more than one
 version across the selected clusters, `{component, version, clusters}` rows.
+A cluster whose inventory alone is over `--max-bytes` comes back with `omitted`
+(a note) and no `versions`; `skew` still counts it.
 
 ### fleet_report
 
@@ -231,6 +237,8 @@ pod totals, control plane and kubelet versions, zones, instance types,
 provisioners) over every selected cluster whatever the page. Item: `context`,
 `cluster` (the per-cluster record of `kubectl fleet report -o json`) and that
 cluster's own `attention` items.
+A cluster record that alone is over `--max-bytes` comes back with `omitted`
+(a note) and no `cluster`; its `attention` items stay.
 
 ### fleet_get
 

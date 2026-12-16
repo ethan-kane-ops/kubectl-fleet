@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -430,10 +431,15 @@ func (f *fleetMCP) problems(ctx context.Context, _ *mcp.CallToolRequest, in repo
 
 // ReportCluster is one reachable cluster in fleet_report, with its own
 // attention items.
+//
+// When the record alone is over the result size cap, Cluster is dropped and
+// Omitted says so; Attention stays, and fleet_versions or fleet_get read
+// the detail.
 type ReportCluster struct {
-	Context   string         `json:"context"`
-	Cluster   report.Cluster `json:"cluster"`
-	Attention []report.Item  `json:"attention"`
+	Context   string          `json:"context"`
+	Cluster   *report.Cluster `json:"cluster,omitempty"`
+	Attention []report.Item   `json:"attention"`
+	Omitted   string          `json:"omitted,omitempty"`
 }
 
 // ReportResult is fleet_report's result. Summary and NeedsAttention cover
@@ -468,10 +474,19 @@ func (f *fleetMCP) report(ctx context.Context, _ *mcp.CallToolRequest, in report
 		if att == nil {
 			att = []report.Item{}
 		}
-		items = append(items, ReportCluster{Context: c.Context, Cluster: *c.Cluster, Attention: att})
+		items = append(items, ReportCluster{Context: c.Context, Cluster: c.Cluster, Attention: att})
 	}
 	out.GeneratedAt, out.NeedsAttention, out.Summary, out.Errors = rep.GeneratedAt, rep.NeedsAttention(), rep.Summary, errs
-	return nil, out, paginate(&out.Page, &out, items, offset, f.maxBytes, key, nil)
+	return nil, out, paginate(&out.Page, &out, items, offset, f.maxBytes, key, f.omitCluster)
+}
+
+// omitCluster cuts a cluster record too large for one page to its identity
+// and attention items.
+func (f *fleetMCP) omitCluster(it ReportCluster) ReportCluster {
+	b, _ := json.Marshal(it.Cluster)
+	it.Cluster = nil
+	it.Omitted = omittedNote("cluster record", len(b), f.maxBytes)
+	return it
 }
 
 // ---- fleet_versions ----
@@ -482,9 +497,13 @@ type versionsArgs struct {
 
 // VersionsItem is one reachable cluster's version inventory; Versions is
 // the record of 'kubectl fleet version --detailed -o json'.
+//
+// When the inventory alone is over the result size cap, Versions is dropped
+// and Omitted says so; the result's skew still covers the cluster.
 type VersionsItem struct {
-	Context  string            `json:"context"`
-	Versions inventory.Cluster `json:"versions"`
+	Context  string             `json:"context"`
+	Versions *inventory.Cluster `json:"versions,omitempty"`
+	Omitted  string             `json:"omitted,omitempty"`
 }
 
 // VersionsResult is fleet_versions' result. Skew holds, for every
@@ -524,7 +543,7 @@ func (f *fleetMCP) versions(ctx context.Context, _ *mcp.CallToolRequest, in vers
 		if v.Components == nil {
 			v.Components = []inventory.Component{}
 		}
-		items = append(items, VersionsItem{Context: r.Context, Versions: v})
+		items = append(items, VersionsItem{Context: r.Context, Versions: &v})
 		clusters[r.Context] = v
 		for _, p := range v.Partial {
 			out.Warnings = append(out.Warnings, r.Context+": "+p)
@@ -532,7 +551,15 @@ func (f *fleetMCP) versions(ctx context.Context, _ *mcp.CallToolRequest, in vers
 	}
 	out.Skew = skew(inventory.Spread(clusters))
 	out.Errors = contextErrors(fleet.Failures(results))
-	return nil, out, paginate(&out.Page, &out, items, offset, f.maxBytes, key, nil)
+	return nil, out, paginate(&out.Page, &out, items, offset, f.maxBytes, key, f.omitVersions)
+}
+
+// omitVersions cuts an inventory too large for one page to its context.
+func (f *fleetMCP) omitVersions(it VersionsItem) VersionsItem {
+	b, _ := json.Marshal(it.Versions)
+	it.Versions = nil
+	it.Omitted = omittedNote("version inventory", len(b), f.maxBytes)
+	return it
 }
 
 // skew keeps the spread rows of components that run more than one version.

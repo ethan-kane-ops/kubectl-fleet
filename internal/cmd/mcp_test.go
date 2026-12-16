@@ -467,6 +467,73 @@ func TestMCPGetOmitsAnObjectLargerThanTheCap(t *testing.T) {
 	}
 }
 
+// TestMCPCapHoldsForAnOversizedItem: a cluster record bigger than
+// --max-bytes is cut to its identity with an omitted note, in every tool
+// that pages, so no result outgrows the cap.
+func TestMCPCapHoldsForAnOversizedItem(t *testing.T) {
+	deps := map[string]string{}
+	for i := range 60 {
+		deps[fmt.Sprintf("component-%02d", i)] = fmt.Sprintf("registry.example.com/team/component-%02d:v1.%d.0", i, i)
+	}
+	heavy := &fakeCluster{pods: []fakePod{{"default", "web"}}, nodes: 1, systemDeployments: deps}
+	light := &fakeCluster{pods: []fakePod{{"default", "web"}}, nodes: 1}
+	path := writeFakeKubeconfig(t,
+		fakeContext{name: "a-heavy", server: heavy.start(t)},
+		fakeContext{name: "b-light", server: light.start(t)},
+	)
+	f := testMCP(t, path)
+	f.maxBytes = 1100
+	cs := connect(t, f)
+
+	for _, tool := range []string{toolVersions, toolReport} {
+		args := map[string]any{}
+		var omitted, whole []string
+		for pages := 0; ; pages++ {
+			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tool, Arguments: args})
+			if err != nil || res.IsError {
+				t.Fatalf("%s page %d: %v %s", tool, pages, err, textOf(res))
+			}
+			if n := len(textOf(res)); n > f.maxBytes {
+				t.Errorf("%s page %d is %d bytes, over the %d cap", tool, pages, n, f.maxBytes)
+			}
+			var page struct {
+				Items []struct {
+					Context string `json:"context"`
+					Omitted string `json:"omitted"`
+				} `json:"items"`
+				Truncated  bool   `json:"truncated"`
+				NextCursor string `json:"nextCursor"`
+			}
+			b, _ := json.Marshal(res.StructuredContent)
+			if err := json.Unmarshal(b, &page); err != nil {
+				t.Fatal(err)
+			}
+			for _, it := range page.Items {
+				whole = append(whole, it.Context)
+				if it.Omitted != "" {
+					omitted = append(omitted, it.Context)
+					if !strings.Contains(it.Omitted, "over the 1100 byte result cap") {
+						t.Errorf("%s: omitted note = %q", tool, it.Omitted)
+					}
+				}
+			}
+			if !page.Truncated {
+				break
+			}
+			if pages > 5 {
+				t.Fatalf("%s: paging does not end", tool)
+			}
+			args["cursor"] = page.NextCursor
+		}
+		if strings.Join(whole, ",") != "a-heavy,b-light" {
+			t.Errorf("%s: items over all pages = %v, want both clusters once", tool, whole)
+		}
+		if strings.Join(omitted, ",") != "a-heavy" {
+			t.Errorf("%s: omitted = %v, want only a-heavy", tool, omitted)
+		}
+	}
+}
+
 func TestMCPRejectsBadArguments(t *testing.T) {
 	cs := connect(t, testMCP(t, tmpKubeconfig(t)))
 	for _, tc := range []struct {
