@@ -24,7 +24,8 @@ Transports:
                     Bearer tokens are checked with a Kubernetes TokenReview
                     and must carry the audience kubectl-fleet-mcp
                     (--audience). --auth=none is refused unless ADDR is a
-                    loopback address.
+                    loopback address. /healthz is liveness; /readyz is 503
+                    while no fleet context accepts its credential.
 
 Results are capped at --max-bytes of JSON; a longer result comes back with
 truncated set and a nextCursor to fetch the rest. See docs/mcp.md.

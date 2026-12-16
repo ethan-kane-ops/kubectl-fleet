@@ -133,6 +133,56 @@ token with a TokenReview against the cluster it runs in.
    `--allow-user=system:serviceaccount:NAMESPACE:NAME` to the Deployment's
    args.
 
+### Credential expiry
+
+The kubeconfig Secret holds ServiceAccount tokens that expire (the 720h in the
+example above is a month). Once they do, every tool answers `unauthorized` for
+every context while the process keeps running. Two signals say so:
+
+- `GET /readyz` returns 200 while at least one context answers an authenticated
+  read, and 503 when none does. The Deployment's readiness probe uses it, so a
+  server with no usable credential goes NotReady. The state is refreshed every
+  10 seconds in the background; a probe never waits on a cluster. The body has
+  counts only (`ok: 2 of 3 fleet contexts usable`): the endpoint is
+  unauthenticated.
+- The server logs when a context becomes unusable, with the cause
+  (`mcp: fleet context "prod-eu-1" unusable: unauthorized`), when it recovers,
+  and when no context is usable. Each change is logged once.
+
+One bad cluster does not make the server unready, and `GET /healthz` (the
+liveness probe) never looks at a cluster, so an expired token never restarts the
+pod. Rotate by replacing the Secret; the kubeconfig is re-read on every call.
+Renew tokens before they expire with a scheduled job that re-runs
+`kubectl create token` and updates the Secret.
+
+### Deploying into another namespace
+
+Change `namespace:` in `deploy/mcp/kustomization.yaml`. A `replacements` entry
+there copies the Namespace's name into the subject of the
+`kubectl-fleet-mcp-tokenreview` ClusterRoleBinding, which `namespace:` alone
+leaves on `kubectl-fleet`; with the old subject, TokenReview fails in the new
+namespace. A kustomization that includes `deploy/mcp` as a base and sets its
+own `namespace:` needs the same entry in itself, after `namespace:`:
+
+```yaml
+namespace: fleet-agents
+resources:
+  - ../deploy/mcp
+replacements:
+  - source:
+      kind: Namespace
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: ClusterRoleBinding
+          name: kubectl-fleet-mcp-tokenreview
+        fieldPaths:
+          - subjects.[kind=ServiceAccount].namespace
+```
+
+The agents' own `--allow-user` names and the kubeconfig Secret's namespace must
+match as well; the Secret lives in the namespace the server runs in.
+
 ### Network policy and service meshes
 
 `deploy/mcp` includes a NetworkPolicy that admits ingress on the MCP port

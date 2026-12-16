@@ -46,6 +46,8 @@ type fakeCluster struct {
 	systemDaemonSets  map[string]string
 	// forbidden paths answer 403 Forbidden, as without RBAC.
 	forbidden map[string]bool
+	// unauthorized paths answer 401 Unauthorized, as with an expired token.
+	unauthorized map[string]bool
 	// core adds namespaced core/v1 resources (configmaps, secrets, ...) to
 	// discovery, each serving these objects; every object needs
 	// metadata.namespace. Lists honour limit with a continue token.
@@ -116,6 +118,12 @@ func (f *fakeCluster) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		writeJSON(w, map[string]any{"kind": "Status", "apiVersion": "v1", "status": "Failure", "reason": "Forbidden", "code": 403,
 			"message": "forbidden: " + p, "metadata": map[string]any{}})
+		return
+	}
+	if f.unauthorized[p] {
+		w.WriteHeader(http.StatusUnauthorized)
+		writeJSON(w, map[string]any{"kind": "Status", "apiVersion": "v1", "status": "Failure", "reason": "Unauthorized", "code": 401,
+			"message": "Unauthorized", "metadata": map[string]any{}})
 		return
 	}
 	switch {

@@ -55,13 +55,20 @@ func fakeReviews(t *testing.T) (*fake.Clientset, *atomic.Int32) {
 // the base URL; the server stops when the test ends.
 func startHTTP(t *testing.T, f *fleetMCP, authn func(http.Handler) http.Handler) string {
 	t.Helper()
+	return startHTTPWith(t, f, newFleetHealth(f, io.Discard), authn)
+}
+
+// startHTTPWith is startHTTP with the fleet health the server reports on
+// /readyz.
+func startHTTPWith(t *testing.T, f *fleetMCP, h *fleetHealth, authn func(http.Handler) http.Handler) string {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- serveMCPListener(ctx, ln, newFleetMCPServer(f), authn, "test", io.Discard) }()
+	go func() { done <- serveMCPListener(ctx, ln, newFleetMCPServer(f), h, authn, "test", io.Discard) }()
 	t.Cleanup(func() {
 		cancel()
 		if err := <-done; err != nil {

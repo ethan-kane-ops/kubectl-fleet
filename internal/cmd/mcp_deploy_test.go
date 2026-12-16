@@ -2,10 +2,15 @@ package cmd
 
 import (
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
 	netv1 "k8s.io/api/networking/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
+	"sigs.k8s.io/kustomize/api/krusty"
+	"sigs.k8s.io/kustomize/kyaml/filesys"
 	"sigs.k8s.io/yaml"
 )
 
@@ -42,5 +47,71 @@ func TestNetworkPolicyAdmitsIstioAmbient(t *testing.T) {
 	want := map[int]corev1.Protocol{8080: corev1.ProtocolTCP, 15008: corev1.ProtocolTCP}
 	if len(got) != len(want) || got[8080] != corev1.ProtocolTCP || got[15008] != corev1.ProtocolTCP {
 		t.Errorf("ingress ports = %v, want %v (MCP and HBONE only)", got, want)
+	}
+}
+
+// buildMCPKustomization renders deploy/mcp with its namespace: line set to
+// ns (as shipped when ns is empty), in memory.
+func buildMCPKustomization(t *testing.T, ns string) []byte {
+	t.Helper()
+	fs := filesys.MakeFsInMemory()
+	files, err := filepath.Glob("../../deploy/mcp/*.yaml")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("deploy/mcp manifests: %v %v", files, err)
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ns != "" && filepath.Base(f) == "kustomization.yaml" {
+			b = []byte(strings.Replace(string(b), "\nnamespace: kubectl-fleet\n", "\nnamespace: "+ns+"\n", 1))
+			if !strings.Contains(string(b), "namespace: "+ns) {
+				t.Fatalf("no namespace: line to override in %s", f)
+			}
+		}
+		if err := fs.WriteFile("/mcp/"+filepath.Base(f), b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, err := krusty.MakeKustomizer(krusty.MakeDefaultOptions()).Run(fs, "/mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	y, err := m.AsYaml()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return y
+}
+
+// TestKustomizeNamespaceReachesTokenReviewBinding: the namespace of the
+// rendered ServiceAccount, Deployment and Service is the one the
+// ClusterRoleBinding grants TokenReview to, whichever namespace: is set;
+// otherwise TokenReview fails in the new namespace.
+func TestKustomizeNamespaceReachesTokenReviewBinding(t *testing.T) {
+	for _, ns := range []string{"", "agents-fleet"} {
+		out := buildMCPKustomization(t, ns)
+		want := ns
+		if want == "" {
+			want = "kubectl-fleet"
+		}
+		var found bool
+		for _, doc := range strings.Split(string(out), "\n---\n") {
+			var crb rbacv1.ClusterRoleBinding
+			if err := yaml.Unmarshal([]byte(doc), &crb); err != nil || crb.Kind != "ClusterRoleBinding" {
+				continue
+			}
+			found = true
+			if len(crb.Subjects) != 1 || crb.Subjects[0].Kind != "ServiceAccount" || crb.Subjects[0].Name != "kubectl-fleet-mcp" || crb.Subjects[0].Namespace != want {
+				t.Errorf("namespace %q: ClusterRoleBinding subjects = %+v, want kubectl-fleet-mcp in %s", ns, crb.Subjects, want)
+			}
+		}
+		if !found {
+			t.Errorf("namespace %q: no ClusterRoleBinding rendered", ns)
+		}
+		if !strings.Contains(string(out), "namespace: "+want) {
+			t.Errorf("namespace %q: workloads not in %s:\n%s", ns, want, out)
+		}
 	}
 }
