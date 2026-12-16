@@ -48,6 +48,12 @@ type fakeCluster struct {
 	// discovery, each serving these objects; every object needs
 	// metadata.namespace. Lists honour limit with a continue token.
 	core map[string][]map[string]any
+	// containers names each pod's containers by pod name (default: one,
+	// named after the pod). logs is each container's log, keyed
+	// "ns/pod/container", with "/previous" for the terminated instance; a
+	// container with no entry answers 400 as a waiting container does.
+	containers map[string][]string
+	logs       map[string]string
 
 	mu       sync.Mutex
 	requests []string
@@ -161,6 +167,8 @@ func (f *fakeCluster) serve(w http.ResponseWriter, r *http.Request) {
 			f.listPods(w, r, parts[0])
 		case len(parts) == 3 && parts[1] == "pods":
 			f.getPod(w, r, parts[0], parts[2])
+		case len(parts) == 4 && parts[1] == "pods" && parts[3] == "log":
+			f.podLog(w, r, parts[0], parts[2])
 		case len(parts) == 2 && f.core[parts[1]] != nil:
 			f.listCore(w, r, parts[1], parts[0])
 		case len(parts) == 3 && f.core[parts[1]] != nil:
@@ -226,7 +234,7 @@ func (f *fakeCluster) listPods(w http.ResponseWriter, r *http.Request, ns string
 	}
 	items := make([]any, 0, end-start)
 	for _, p := range match[start:end] {
-		items = append(items, podJSON(p))
+		items = append(items, f.podJSON(p))
 	}
 	writeJSON(w, map[string]any{"kind": "PodList", "apiVersion": "v1", "metadata": meta, "items": items})
 }
@@ -344,7 +352,7 @@ func (f *fakeCluster) getPod(w http.ResponseWriter, r *http.Request, ns, name st
 				writeJSON(w, f.podTable(map[string]any{}, []fakePod{p}, true))
 				return
 			}
-			writeJSON(w, podJSON(p))
+			writeJSON(w, f.podJSON(p))
 			return
 		}
 	}
@@ -357,12 +365,53 @@ func (f *fakeCluster) getPod(w http.ResponseWriter, r *http.Request, ns, name st
 	})
 }
 
-func podJSON(p fakePod) map[string]any {
+func (f *fakeCluster) podJSON(p fakePod) map[string]any {
+	names := f.containers[p.name]
+	if names == nil {
+		names = []string{p.name}
+	}
+	containers := make([]any, 0, len(names))
+	for _, n := range names {
+		containers = append(containers, map[string]any{"name": n, "image": "busybox"})
+	}
 	return map[string]any{
 		"kind": "Pod", "apiVersion": "v1",
 		"metadata": map[string]any{"name": p.name, "namespace": p.namespace, "creationTimestamp": "2026-01-01T00:00:00Z"},
+		"spec":     map[string]any{"containers": containers},
 		"status":   map[string]any{"phase": "Running"},
 	}
+}
+
+// podLog serves a pod's log as text, honouring container, previous,
+// tailLines and limitBytes as the API server does.
+func (f *fakeCluster) podLog(w http.ResponseWriter, r *http.Request, ns, pod string) {
+	q := r.URL.Query()
+	key := ns + "/" + pod + "/" + q.Get("container")
+	if q.Get("previous") == "true" {
+		key += "/previous"
+	}
+	text, ok := f.logs[key]
+	if !ok {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]any{"kind": "Status", "apiVersion": "v1", "status": "Failure", "reason": "BadRequest", "code": 400,
+			"message": fmt.Sprintf("container %q in pod %q is waiting to start", q.Get("container"), pod), "metadata": map[string]any{}})
+		return
+	}
+	if n, err := strconv.Atoi(q.Get("tailLines")); err == nil {
+		lines := strings.SplitAfter(text, "\n")
+		if lines[len(lines)-1] == "" {
+			lines = lines[:len(lines)-1]
+		}
+		if n < len(lines) {
+			lines = lines[len(lines)-n:]
+		}
+		text = strings.Join(lines, "")
+	}
+	if n, err := strconv.Atoi(q.Get("limitBytes")); err == nil && n < len(text) {
+		text = text[:n]
+	}
+	w.Header().Set("Content-Type", "text/plain")
+	_, _ = w.Write([]byte(text))
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

@@ -40,7 +40,7 @@ func FuzzDecodeCursor(f *testing.F) {
 // result or a tool error, never panic or hang. The only context refuses
 // connections at once, so calls that pass validation stay fast.
 func FuzzToolArguments(f *testing.F) {
-	tools := []string{toolContexts, toolStatus, toolProblems, toolVersions, toolReport, toolGet}
+	tools := []string{toolContexts, toolStatus, toolProblems, toolVersions, toolReport, toolGet, toolLogs}
 	for i, seed := range []string{
 		`{}`, `{"contexts":["^prod-"],"exclude":"dev"}`, `{"contexts":"x"}`, `{"contexts":[1]}`,
 		`{"check":true}`, `{"since":"1h","problemsOnly":true}`, `{"since":"-5m"}`,
@@ -48,6 +48,7 @@ func FuzzToolArguments(f *testing.F) {
 		`{"kind":"pods","allNamespaces":true,"labelSelector":"app in (a,b)","limit":5}`,
 		`{"kind":"secrets"}`, `{"kind":"pods","fieldSelector":"status.phase!=Running"}`,
 		`{"kind":"pods","labelSelector":"!!"}`, `{"cursor":"AAAA"}`, `[]`, `null`, `"x"`, `{"limit":1e99}`,
+		`{"pod":"api","previous":true,"tailLines":10}`, `{"labelSelector":"app=x","since":"1h","maxPods":20}`, `{"pod":"a","follow":true}`,
 	} {
 		f.Add(uint8(i), []byte(seed))
 	}

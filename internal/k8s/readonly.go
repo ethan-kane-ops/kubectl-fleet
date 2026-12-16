@@ -78,8 +78,13 @@ func (g *readOnly) check(req *http.Request) error {
 	if req.Header.Get("Upgrade") != "" || strings.EqualFold(req.Header.Get("Connection"), "upgrade") {
 		return fmt.Errorf("upgrade %s: %w", req.URL.Path, ErrNotReadOnly)
 	}
-	if sub := subresource(req.URL.Path); streamingSubresources[sub] {
+	sub := subresource(req.URL.Path)
+	if streamingSubresources[sub] {
 		return fmt.Errorf("%s subresource %s: %w", sub, req.URL.Path, ErrNotReadOnly)
+	}
+	// A followed log never ends on its own; every read must be bounded.
+	if sub == "log" && req.URL.Query().Get("follow") != "" && req.URL.Query().Get("follow") != "false" {
+		return fmt.Errorf("follow on %s: %w", req.URL.Path, ErrNotReadOnly)
 	}
 	return nil
 }

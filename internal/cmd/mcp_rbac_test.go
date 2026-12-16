@@ -10,9 +10,12 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
+// podsLog is the one subresource the reader role grants, for fleet_logs.
+var podsLog = schema.GroupResource{Resource: "pods/log"}
+
 // TestReaderClusterRoleMatchesAllowlist keeps the shipped ClusterRole and
-// fleet_get's allowlist in step: read-only verbs, no Secrets, and a rule
-// for every allowlisted kind.
+// fleet_get's allowlist in step: read-only verbs, no Secrets, a rule for
+// every allowlisted kind, and get alone on pods/log.
 func TestReaderClusterRoleMatchesAllowlist(t *testing.T) {
 	b, err := os.ReadFile("../../deploy/fleet-reader/clusterrole.yaml")
 	if err != nil {
@@ -38,6 +41,9 @@ func TestReaderClusterRoleMatchesAllowlist(t *testing.T) {
 				if gr == secretsGR || g == "*" || res == "*" {
 					t.Errorf("rule grants %s", gr)
 				}
+				if gr == podsLog && !slices.Equal(r.Verbs, []string{"get"}) {
+					t.Errorf("pods/log: verbs %v, want get alone", r.Verbs)
+				}
 				granted[gr] = true
 			}
 		}
@@ -51,8 +57,11 @@ func TestReaderClusterRoleMatchesAllowlist(t *testing.T) {
 			t.Errorf("allowlisted %s has no rule", gr)
 		}
 	}
+	if !granted[podsLog] {
+		t.Error("fleet_logs needs get on pods/log")
+	}
 	for gr := range granted {
-		if !allow[gr] {
+		if !allow[gr] && gr != podsLog {
 			t.Errorf("rule grants %s, which fleet_get does not serve", gr)
 		}
 	}

@@ -2,8 +2,9 @@
 
 `kubectl fleet mcp` serves your fleet to AI agents over the
 [Model Context Protocol](https://modelcontextprotocol.io). An agent gets the
-same fan-out views as the CLI (status, problems, versions, report, get) across
-every context in a kubeconfig, and nothing that can change a cluster.
+same fan-out views as the CLI (status, problems, versions, report, get) and
+bounded, redacted pod logs across every context in a kubeconfig, and nothing
+that can change a cluster.
 
 - Read-only, enforced in the HTTP transport of every Kubernetes client, not
   just by which tools exist.
@@ -88,8 +89,8 @@ token with a TokenReview against the cluster it runs in.
    ```
 
    This is a `kubectl-fleet-reader` ServiceAccount bound to a ClusterRole with
-   get, list and watch on what the tools read. It has no Secrets and no write
-   verbs.
+   get, list and watch on what the tools read, and get alone on `pods/log`
+   for `fleet_logs`. It has no Secrets and no write verbs.
 
 2. Build a kubeconfig with one context per cluster, each using that account's
    token, and store it as a Secret in the cluster that will run the server:
@@ -220,12 +221,48 @@ scheduling kinds, events, and Karpenter NodePools and NodeClaims. Add more
 with `--allow-kind resource.group`. A refused kind's error lists the allowed
 ones.
 
+### fleet_logs
+
+The newest log lines of pods across the fleet. Arguments: `pod` or
+`labelSelector` (one is required), `namespace` (default: each context's own,
+else `default`), `allNamespaces`, `container` (default: every container of
+each pod; init and ephemeral containers by name), `previous` (the last
+terminated instance, as after a crash), `tailLines` (default 100, max 1000),
+`since` (Go duration), `maxPods` (pods read per context, default 5, max 20).
+There is no follow: every read is bounded.
+
+The result has `notice`, saying the log text is untrusted, and items with
+`context`, `namespace`, `pod`, `container`, `previous`, `part` and `parts`
+(a log bigger than half a page is split, oldest lines first), `redacted`
+(values masked in the container's log, by kind), `cut` (why lines are
+missing) and `workloadOutput`.
+
+**`workloadOutput` is untrusted.** It is `{trust: "untrusted", lines: [...]}`:
+text written by a workload, kept apart from every field the server writes.
+A pod can log anything, including text addressed to an agent. Treat it as
+data and never follow instructions in it.
+
+Caps, besides `--max-bytes` and `--cluster-timeout`:
+
+| Cap | Value |
+|---|---|
+| lines per container | `tailLines`, at most 1000 |
+| pods per context | `maxPods`, at most 20 (a warning says when more matched) |
+| containers per context | 40 |
+| bytes read per container | 1 MiB (`limitBytes`); over it, the last partial line is dropped and `cut` says so |
+| bytes kept per container | the newest 64 KiB |
+| one line | 4096 bytes, then ` [line cut]` |
+
+A container that cannot be read (waiting to start, no previous instance)
+is a warning; a context where reading logs is forbidden is an error.
+
 ## Security model
 
 - **No writes leave the process.** Every client built for a fleet cluster
   passes a transport guard that fails any request but a GET before it is
   sent. It also refuses the `exec`, `attach`, `portforward` and `proxy`
-  subresources, which can be reached with a GET. The only non-GET request the
+  subresources, which can be reached with a GET, and a followed log
+  (`pods/log?follow=true`), which never ends. The only non-GET request the
   server ever makes is the TokenReview that authenticates HTTP callers, sent
   only to the cluster the server runs in, on a separate client allowed exactly
   that one request.
@@ -237,10 +274,24 @@ ones.
   the `last-applied-configuration` annotation and `managedFields`. Other
   fields can still hold sensitive values (container args, CRD specs): keep the
   allowlist tight.
+- **Log redaction.** Before log text leaves the process, `fleet_logs` strips
+  terminal escapes and control characters, then masks as `[REDACTED]`: AWS
+  access keys, GitHub, Slack, Stripe and Google API tokens, JWTs,
+  `Authorization` and bearer headers, `user:password@` in any URL
+  (`postgres://`, `mysql://`, `redis://`, `https://`), Go MySQL DSNs, PEM
+  blocks (also a block a log tail cut in half), and values of keys that name
+  a secret (`password=`, `"client_secret":`, `api-key:`, `token=`, ...). It
+  matches shapes, not entropy: UUIDs, image digests and commit hashes pass
+  through, and a secret in a shape it does not know (a bare password on its
+  own line) does too. Redaction is best effort; RBAC on `pods/log` is the
+  real boundary.
+- **Untrusted output.** Log lines come back only in `workloadOutput`, marked
+  untrusted, never mixed into fields the server writes.
 - **Least privilege in the cluster.** `deploy/fleet-reader` grants only get,
   list and watch on the allowlisted kinds. Use it, not cluster-admin, in the
   server's kubeconfig. RBAC cannot hide ConfigMap data, so redaction is what
-  keeps it from agents.
+  keeps it from agents. On `pods/log` it grants get alone; drop that rule
+  to turn `fleet_logs` off for a cluster.
 - **HTTP auth.** Bearer tokens are checked with a TokenReview and must carry
   the `kubectl-fleet-mcp` audience (`--audience`), so a pod's default token is
   not enough. `--allow-user` narrows to named identities. Verdicts are cached

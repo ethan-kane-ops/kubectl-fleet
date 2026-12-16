@@ -1,6 +1,7 @@
 # get, list and watch on what kubectl fleet reads, and nothing else: no
 # Secrets, no write verbs, no exec, attach, portforward or proxy. It matches
 # the fleet_get allowlist; a kind added with --allow-kind needs a rule here.
+# pods/log has get alone, for fleet_logs, which redacts what it returns.
 #
 # RBAC cannot hide ConfigMap data, so this role can read it; the MCP server
 # redacts it before any agent sees it.
@@ -25,6 +26,9 @@ rules:
       - resourcequotas
       - limitranges
     verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
   - apiGroups: [apps]
     resources: [deployments, statefulsets, daemonsets, replicasets]
     verbs: [get, list, watch]
