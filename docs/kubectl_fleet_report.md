@@ -18,7 +18,7 @@ namespace.
 Needs attention lists, most severe first: contexts that failed (including
 those --skip-unreachable skipped), clusters whose nodes or pods could not be
 listed, NotReady nodes, crashlooping pods, pods Pending longer than
---pending-for, and, with --expect-version, control planes or kubelets on
+--pending-for, pods in phase Failed, and, with --expect-version, control planes or kubelets on
 another version. Partial kube-system data is listed as information only.
 
 Formats: text (default; paste into a chat message as a code block),

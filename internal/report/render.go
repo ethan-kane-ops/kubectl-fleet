@@ -43,6 +43,7 @@ var labels = map[Kind][2]string{
 	KindNotReady:     {"NOT READY", "bad"},
 	KindCrashLoop:    {"CRASHLOOP", "bad"},
 	KindStuckPending: {"PENDING", "warn"},
+	KindPodsFailed:   {"PODS FAILED", "warn"},
 	KindVersion:      {"VERSION", "warn"},
 	KindPartial:      {"INFO", "info"},
 }

@@ -27,6 +27,8 @@ func TestBuildAttention(t *testing.T) {
 	crash.PodsCrashLoop = 3
 	stuck := healthy("v1.30.4")
 	stuck.PodsPending, stuck.PodsStuckPending, stuck.StuckPendingNS = 2, 2, []health.NamespaceNoise{{Namespace: "batch", Unhealthy: 2}}
+	failedPods := healthy("v1.30.4")
+	failedPods.PodsFailed = 6
 	old := healthy("v1.29.8")
 	forbidden := healthy("v1.30.4")
 	forbidden.PodsForbidden = true
@@ -41,6 +43,7 @@ func TestBuildAttention(t *testing.T) {
 		{Context: "b-crash", Cluster: crash},
 		{Context: "c-stuck", Cluster: stuck},
 		{Context: "d-old", Cluster: old},
+		{Context: "h-failedpods", Cluster: failedPods},
 		{Context: "e-forbidden", Cluster: forbidden},
 		{Context: "f-partial", Cluster: partial},
 		{Context: "g-empty", Cluster: empty},
@@ -51,6 +54,7 @@ func TestBuildAttention(t *testing.T) {
 		{Context: "a-notready", Kind: KindNotReady, Message: "1 of 3 nodes NotReady", Count: 1},
 		{Context: "b-crash", Kind: KindCrashLoop, Message: "3 crashlooping pods", Count: 3},
 		{Context: "c-stuck", Kind: KindStuckPending, Message: "2 pods pending longer than 5m (batch(2))", Count: 2},
+		{Context: "h-failedpods", Kind: KindPodsFailed, Message: "6 pods in phase Failed", Count: 6},
 		{Context: "d-old", Kind: KindVersion, Message: "control plane v1.29.8 is not 1.30"},
 		{Context: "d-old", Kind: KindVersion, Message: "kubelets not on 1.30: v1.29.8(3)", Count: 3},
 		{Context: "f-partial", Kind: KindPartial, Message: "partial data: kube-system deployments: forbidden"},
@@ -63,6 +67,17 @@ func TestBuildAttention(t *testing.T) {
 	}
 	if r.Clusters[0].Context != "a-notready" || r.Clusters[len(r.Clusters)-1].Context != "z-down" || r.Clusters[len(r.Clusters)-1].Error != "connection refused" {
 		t.Errorf("clusters should be sorted by name with failures carrying their cause: %+v", r.Clusters)
+	}
+}
+
+func TestBuildFailedPodsWithoutPodListAreNotCounted(t *testing.T) {
+	c := healthy("v1.30.4")
+	c.PodsForbidden, c.PodsFailed = true, 4
+	r := Build(t0, Selection{PendingFor: "5m"}, []Result{{Context: "a", Cluster: c}})
+	for _, it := range r.Attention {
+		if it.Kind == KindPodsFailed {
+			t.Errorf("a refused pod list says nothing about Failed pods: %+v", it)
+		}
 	}
 }
 

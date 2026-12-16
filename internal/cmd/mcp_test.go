@@ -219,6 +219,41 @@ func TestMCPProblems(t *testing.T) {
 	}
 }
 
+// TestMCPProblemsAgreeWithStatus: a cluster fleet_status keeps under
+// problemsOnly appears in fleet_problems, and a healthy one in neither.
+// Failed pods are a problem in both.
+func TestMCPProblemsAgreeWithStatus(t *testing.T) {
+	failed := &fakeCluster{pods: []fakePod{{"default", "web"}, {"default", "dnsprobe"}}, nodes: 1, failedPods: map[string]bool{"dnsprobe": true}}
+	ok := &fakeCluster{pods: []fakePod{{"default", "web"}}, nodes: 1}
+	path := writeFakeKubeconfig(t,
+		fakeContext{name: "failed", server: failed.start(t)},
+		fakeContext{name: "ok", server: ok.start(t)},
+	)
+	cs := connect(t, testMCP(t, path))
+
+	status, err := call[StatusResult](t, cs, toolStatus, map[string]any{"problemsOnly": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(status.Items) != 1 || status.Items[0].Context != "failed" || status.Items[0].Status.PodsFailed != 1 {
+		t.Fatalf("problemsOnly items = %+v, want only failed", status.Items)
+	}
+	problems, err := call[ProblemsResult](t, cs, toolProblems, map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(problems.Items) != 1 || problems.Items[0].Context != "failed" || problems.Items[0].Kind != report.KindPodsFailed || problems.Items[0].Count != 1 {
+		t.Fatalf("problems = %+v, want one podsFailed item on failed", problems.Items)
+	}
+	rep, err := call[ReportResult](t, cs, toolReport, map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep.NeedsAttention || rep.Summary.PodsFailed != 1 {
+		t.Errorf("report needsAttention=%v summary=%+v", rep.NeedsAttention, rep.Summary)
+	}
+}
+
 func TestMCPReport(t *testing.T) {
 	path, _, _ := mcpFleet(t)
 	cs := connect(t, testMCP(t, path))

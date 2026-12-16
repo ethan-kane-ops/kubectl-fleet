@@ -209,7 +209,11 @@ duration, default `5m`: a pod Pending this long is stuck), `expectVersion`
 
 Item: `context`, `kind`, `message`, `count`. Kinds in severity order:
 `failed`, `uninspected`, `nodesNotReady`, `crashLoop`, `stuckPending`,
-`version`, `partial` (informational). An empty list is a healthy fleet.
+`podsFailed`, `version`, `partial` (informational). An empty list is a healthy
+fleet. `podsFailed` counts pods in phase Failed, as `fleet_status` does: a
+cluster `fleet_status` keeps under `problemsOnly` for Failed pods shows up
+here too. Failed Job pods stay Failed until deleted, so clean them up (or set
+`ttlSecondsAfterFinished` on the Job) to clear the item.
 
 ### fleet_versions
 
