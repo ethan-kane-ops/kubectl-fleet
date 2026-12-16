@@ -133,6 +133,30 @@ token with a TokenReview against the cluster it runs in.
    `--allow-user=system:serviceaccount:NAMESPACE:NAME` to the Deployment's
    args.
 
+### Network policy and service meshes
+
+`deploy/mcp` includes a NetworkPolicy that admits ingress on the MCP port
+(8080) and on 15008, the Istio ambient HBONE port. Agents need nothing more in
+either setup.
+
+- **Istio ambient.** When the server's namespace is enrolled
+  (`istio.io/dataplane-mode=ambient`), ztunnel delivers in-mesh traffic to the
+  pod over HBONE on 15008. Without that port in the policy, every agent inside
+  the mesh times out while agents outside it keep working. The shipped policy
+  admits it. Callers are still authenticated by their bearer token, and an
+  Istio `AuthorizationPolicy` can narrow who may connect.
+- **No mesh, or sidecar mode.** Nothing listens on 15008, so the entry admits
+  nothing. To keep the policy to the MCP port alone, delete the `15008` port
+  from `deploy/mcp/networkpolicy.yaml`, for example with a kustomize patch:
+
+  ```yaml
+  patches:
+    - target: {kind: NetworkPolicy, name: kubectl-fleet-mcp}
+      patch: |-
+        - op: remove
+          path: /spec/ingress/0/ports/1
+  ```
+
 ## Tools
 
 Every tool is read-only and idempotent. Every tool accepts:
