@@ -107,6 +107,12 @@ func decodeCursor(s, key string) (int, error) {
 	return c.Offset, nil
 }
 
+// omittedNote is the marker an item carries when it was cut down because it
+// alone was over the result size cap.
+func omittedNote(what string, size, maxBytes int) string {
+	return fmt.Sprintf("%s is %d bytes, over the %d byte result cap; read it with kubectl, or narrow the query", what, size, maxBytes)
+}
+
 // paginate fills page with as many items from offset as fit in maxBytes,
 // measured as the JSON of whole (the tool's full result, which holds
 // page). At least one item is always returned, so paging makes progress;

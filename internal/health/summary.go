@@ -40,6 +40,12 @@ type Summary struct {
 	TopNoisyNS                  []NamespaceNoise `json:"topNoisyNamespaces"`
 }
 
+// FailedPodsProblem is the one rule for pods in phase Failed, shared by
+// 'status --problems-only' and the report's attention items: any Failed pod
+// makes a cluster a problem. Finished Job pods that failed stay Failed until
+// they are deleted, so a cluster that keeps them is flagged until cleaned.
+func FailedPodsProblem(failed int) bool { return failed > 0 }
+
 // NamespaceNoise reports a single namespace's unhealthy pod count: its
 // Pending and Failed pods. Crashlooping pods are read as table rows without
 // a namespace, so they are not attributed.

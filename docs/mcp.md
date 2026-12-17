@@ -133,6 +133,86 @@ token with a TokenReview against the cluster it runs in.
    `--allow-user=system:serviceaccount:NAMESPACE:NAME` to the Deployment's
    args.
 
+### Credential expiry
+
+The kubeconfig Secret holds ServiceAccount tokens that expire (the 720h in the
+example above is a month). Once they do, every tool answers `unauthorized` for
+every context while the process keeps running. Two signals say so:
+
+- `GET /readyz` returns 200 while at least one context answers an authenticated
+  read, and 503 when none does. The state is refreshed every 10 seconds in the
+  background; a request never waits on a cluster. The body has counts only
+  (`ok: 2 of 3 fleet contexts usable`): the endpoint is unauthenticated. Alert
+  on it (a blackbox probe or a scrape of the status code), not on the pod's
+  readiness.
+- The server logs when a context becomes unusable, with the cause
+  (`mcp: fleet context "prod-eu-1" unusable: unauthorized`), when it recovers,
+  and when no context is usable. Each change is logged once.
+
+The Deployment's readiness and liveness probes both use `GET /healthz`, which
+never looks at a cluster. One bad cluster, or every credential expiring at once,
+therefore neither pulls the only replica out of the Service nor restarts it:
+agents still reach the server and see `unauthorized` in each result's `errors`
+rather than a refused connection. Rotate by replacing the Secret; the kubeconfig is re-read on every call.
+Renew tokens before they expire with a scheduled job that re-runs
+`kubectl create token` and updates the Secret.
+
+### Deploying into another namespace
+
+Change `namespace:` in `deploy/mcp/kustomization.yaml`. A `replacements` entry
+there copies the Namespace's name into the subject of the
+`kubectl-fleet-mcp-tokenreview` ClusterRoleBinding, which `namespace:` alone
+leaves on `kubectl-fleet`; with the old subject, TokenReview fails in the new
+namespace. A kustomization that includes `deploy/mcp` as a base and sets its
+own `namespace:` needs the same entry in itself, after `namespace:`:
+
+```yaml
+namespace: fleet-agents
+resources:
+  - ../deploy/mcp
+replacements:
+  - source:
+      kind: Namespace
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: ClusterRoleBinding
+          name: kubectl-fleet-mcp-tokenreview
+        fieldPaths:
+          - subjects.[kind=ServiceAccount].namespace
+```
+
+The agents' own `--allow-user` names and the kubeconfig Secret's namespace must
+match as well; the Secret lives in the namespace the server runs in.
+
+### Network policy and service meshes
+
+`deploy/mcp` includes a NetworkPolicy that admits ingress on the MCP port
+(8080) and on 15008, the Istio ambient HBONE port. Agents need nothing more in
+either setup.
+
+- **Istio ambient.** When the server's namespace is enrolled
+  (`istio.io/dataplane-mode=ambient`), ztunnel delivers in-mesh traffic to the
+  pod over HBONE on 15008. Without that port in the policy, every agent inside
+  the mesh times out while agents outside it keep working. The shipped policy
+  admits it. Callers are still authenticated by their bearer token, and an
+  Istio `AuthorizationPolicy` can narrow who may connect.
+- **No mesh.** Nothing listens on 15008, so the entry admits nothing. To keep
+  the policy to the MCP port alone, delete the `15008` port from
+  `deploy/mcp/networkpolicy.yaml`, for example with a kustomize patch:
+
+  ```yaml
+  patches:
+    - target: {kind: NetworkPolicy, name: kubectl-fleet-mcp}
+      patch: |-
+        - op: remove
+          path: /spec/ingress/0/ports/1
+  ```
+
+  Keep the port when the server runs with a sidecar and callers are in an
+  ambient mesh: ambient callers reach sidecar pods over 15008 too
+  ([Istio: ambient and NetworkPolicy](https://istio.io/latest/docs/ambient/usage/networkpolicy/)).
+
 ## Tools
 
 Every tool is read-only and idempotent. Every tool accepts:
@@ -153,6 +233,10 @@ Every result carries:
 | `nextCursor` | string | pass as `cursor` for the next page |
 | `errors` | `{context, cause, error}[]` | contexts that failed; `cause` is short (`connection refused`, `timed out`, `forbidden`) |
 | `warnings` | string[] | data that is present but incomplete |
+
+A single item bigger than the cap is cut down and marked with `omitted`, never
+passed through whole (`fleet_get`, `fleet_versions`, `fleet_report`). `errors`
+and `warnings` are repeated on every page and are not counted against the cap.
 
 Tool names and result fields are stable: fields may be added, none renamed or
 removed.
@@ -185,7 +269,13 @@ duration, default `5m`: a pod Pending this long is stuck), `expectVersion`
 
 Item: `context`, `kind`, `message`, `count`. Kinds in severity order:
 `failed`, `uninspected`, `nodesNotReady`, `crashLoop`, `stuckPending`,
-`version`, `partial` (informational). An empty list is a healthy fleet.
+`podsFailed`, `version`, `partial`. `podsFailed` and `partial` are
+informational. `podsFailed` counts pods in phase Failed, as `fleet_status`
+does, so a cluster `fleet_status` keeps under `problemsOnly` for Failed pods
+shows up here too. Evicted and finished Job pods stay Failed until deleted, so
+the item is informational; clean them up (or set `ttlSecondsAfterFinished` on
+the Job) to clear it. An empty list, or one of informational items only, is a
+healthy fleet, and `fleet_report`'s `needsAttention` stays false.
 
 ### fleet_versions
 
@@ -194,6 +284,8 @@ Version inventory. Item: `context`, `versions` with `controlPlane`, and
 `{value, nodes}` counts, and kube-system `components` as `{name, kind, version}`.
 The result also has `skew`: for every component running more than one
 version across the selected clusters, `{component, version, clusters}` rows.
+A cluster whose inventory alone is over `--max-bytes` comes back with `omitted`
+(a note) and no `versions`; `skew` still counts it.
 
 ### fleet_report
 
@@ -203,6 +295,8 @@ pod totals, control plane and kubelet versions, zones, instance types,
 provisioners) over every selected cluster whatever the page. Item: `context`,
 `cluster` (the per-cluster record of `kubectl fleet report -o json`) and that
 cluster's own `attention` items.
+A cluster record that alone is over `--max-bytes` comes back with `omitted`
+(a note) and no `cluster`; its `attention` items stay.
 
 ### fleet_get
 
@@ -313,7 +407,7 @@ the model and its provider.
 | `--contexts`, `--exclude` | all | contexts the server exposes |
 | `--parallelism` | 16 | contexts queried at once per call |
 | `--cluster-timeout` | 20s | longest one cluster may take in a call |
-| `--max-bytes` | 32768 | cap on one result's JSON |
+| `--max-bytes` | 32768 | cap on one result's JSON, except errors and warnings |
 | `--allow-kind` | | extra `resource.group` for `fleet_get` |
 | `--http` | | serve streamable HTTP on this address instead of stdio |
 | `--auth` | tokenreview | `tokenreview`, or `none` on loopback only |

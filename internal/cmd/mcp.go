@@ -88,7 +88,7 @@ func newMCPCmd(kubeFlags *genericclioptions.ConfigFlags) *cobra.Command {
 				return err
 			}
 			guardFleet(kubeFlags, o.clusterTimeout)
-			return serveMCPHTTP(ctx, o.httpAddr, newFleetMCPServer(f), authn, o.auth, cmd.ErrOrStderr())
+			return serveMCPHTTP(ctx, o.httpAddr, newFleetMCPServer(f), newFleetHealth(f, cmd.ErrOrStderr()), authn, o.auth, cmd.ErrOrStderr())
 		},
 	}
 	fl := c.Flags()
@@ -96,7 +96,7 @@ func newMCPCmd(kubeFlags *genericclioptions.ConfigFlags) *cobra.Command {
 	fl.StringVar(&o.exclude, "exclude", "", "regex of context names the server never exposes")
 	fl.IntVar(&o.parallelism, "parallelism", 16, "max contexts queried at once by one tool call (0=unbounded)")
 	fl.DurationVar(&o.clusterTimeout, "cluster-timeout", 20*time.Second, "longest one cluster may take within a tool call; a slower cluster is reported as failed")
-	fl.IntVar(&o.maxBytes, "max-bytes", 32*1024, "cap on one tool result's JSON; longer results are paged with a cursor")
+	fl.IntVar(&o.maxBytes, "max-bytes", 32*1024, "cap on one tool result's JSON, except errors and warnings; longer results are paged with a cursor")
 	fl.StringArrayVar(&o.allowKinds, "allow-kind", nil, "also serve this kind through fleet_get, as resource.group (applications.argoproj.io); repeatable. Secrets are always refused")
 	fl.StringVar(&o.httpAddr, "http", "", "serve streamable HTTP on this address (:8080, 127.0.0.1:8080) instead of stdio")
 	fl.StringVar(&o.auth, "auth", authTokenReview, "HTTP auth: tokenreview (bearer token checked by a Kubernetes TokenReview) or none (loopback addresses only)")
@@ -328,16 +328,17 @@ func intersects(a, b []string) bool {
 }
 
 // serveMCPHTTP serves the MCP streamable HTTP transport at /mcp, behind
-// authn, and an unauthenticated /healthz, until ctx ends.
-func serveMCPHTTP(ctx context.Context, addr string, srv *mcp.Server, authn func(http.Handler) http.Handler, authMode string, log io.Writer) error {
+// authn, and unauthenticated /healthz (liveness: the process is up) and
+// /readyz (readiness: some fleet context is usable), until ctx ends.
+func serveMCPHTTP(ctx context.Context, addr string, srv *mcp.Server, health *fleetHealth, authn func(http.Handler) http.Handler, authMode string, log io.Writer) error {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", addr, err)
 	}
-	return serveMCPListener(ctx, ln, srv, authn, authMode, log)
+	return serveMCPListener(ctx, ln, srv, health, authn, authMode, log)
 }
 
-func serveMCPListener(ctx context.Context, ln net.Listener, srv *mcp.Server, authn func(http.Handler) http.Handler, authMode string, log io.Writer) error {
+func serveMCPListener(ctx context.Context, ln net.Listener, srv *mcp.Server, health *fleetHealth, authn func(http.Handler) http.Handler, authMode string, log io.Writer) error {
 	// Stateless: every request stands alone, so any replica can answer and
 	// no session state grows with clients. The tools need nothing more.
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{
@@ -348,6 +349,8 @@ func serveMCPListener(ctx context.Context, ln net.Listener, srv *mcp.Server, aut
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", authn(handler))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
+	mux.HandleFunc("/readyz", health.serveReadyz)
+	go health.run(ctx)
 	hs := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 
 	_, _ = fmt.Fprintf(log, "kubectl fleet mcp: serving streamable HTTP on http://%s/mcp (auth: %s)\n", ln.Addr(), authMode)

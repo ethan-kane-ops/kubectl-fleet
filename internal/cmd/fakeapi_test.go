@@ -36,6 +36,8 @@ type fakeCluster struct {
 	// podStatus overrides a pod's table STATUS by name; such a pod also
 	// reports READY 0/1.
 	podStatus map[string]string
+	// failedPods names pods in phase Failed; every other pod is Running.
+	failedPods map[string]bool
 	// kubelet is every node's kubelet version (default v1.31.0);
 	// systemDeployments and systemDaemonSets map kube-system workload names
 	// to their first container image.
@@ -44,6 +46,8 @@ type fakeCluster struct {
 	systemDaemonSets  map[string]string
 	// forbidden paths answer 403 Forbidden, as without RBAC.
 	forbidden map[string]bool
+	// unauthorized paths answer 401 Unauthorized, as with an expired token.
+	unauthorized map[string]bool
 	// core adds namespaced core/v1 resources (configmaps, secrets, ...) to
 	// discovery, each serving these objects; every object needs
 	// metadata.namespace. Lists honour limit with a continue token.
@@ -114,6 +118,12 @@ func (f *fakeCluster) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		writeJSON(w, map[string]any{"kind": "Status", "apiVersion": "v1", "status": "Failure", "reason": "Forbidden", "code": 403,
 			"message": "forbidden: " + p, "metadata": map[string]any{}})
+		return
+	}
+	if f.unauthorized[p] {
+		w.WriteHeader(http.StatusUnauthorized)
+		writeJSON(w, map[string]any{"kind": "Status", "apiVersion": "v1", "status": "Failure", "reason": "Unauthorized", "code": 401,
+			"message": "Unauthorized", "metadata": map[string]any{}})
 		return
 	}
 	switch {
@@ -215,7 +225,7 @@ func (f *fakeCluster) listCore(w http.ResponseWriter, r *http.Request, resource,
 func (f *fakeCluster) listPods(w http.ResponseWriter, r *http.Request, ns string) {
 	var match []fakePod
 	for _, p := range f.pods {
-		if (ns == "" || p.namespace == ns) && fieldsMatch(r.URL.Query().Get("fieldSelector"), p) {
+		if (ns == "" || p.namespace == ns) && f.fieldsMatch(r.URL.Query().Get("fieldSelector"), p) {
 			match = append(match, p)
 		}
 	}
@@ -240,8 +250,8 @@ func (f *fakeCluster) listPods(w http.ResponseWriter, r *http.Request, ns string
 }
 
 // fieldsMatch applies a pod field selector: metadata.name and status.phase
-// with = or !=. Every fake pod is Running.
-func fieldsMatch(selector string, p fakePod) bool {
+// with = or !=. A fake pod is Running unless failedPods names it.
+func (f *fakeCluster) fieldsMatch(selector string, p fakePod) bool {
 	if selector == "" {
 		return true
 	}
@@ -257,13 +267,20 @@ func fieldsMatch(selector string, p fakePod) bool {
 		case "metadata.name":
 			have = p.name
 		case "status.phase":
-			have = "Running"
+			have = f.phase(p)
 		}
 		if (have == want) == neq {
 			return false
 		}
 	}
 	return true
+}
+
+func (f *fakeCluster) phase(p fakePod) string {
+	if f.failedPods[p.name] {
+		return "Failed"
+	}
+	return "Running"
 }
 
 // workloadList renders kube-system workloads with one container each.
@@ -378,7 +395,7 @@ func (f *fakeCluster) podJSON(p fakePod) map[string]any {
 		"kind": "Pod", "apiVersion": "v1",
 		"metadata": map[string]any{"name": p.name, "namespace": p.namespace, "creationTimestamp": "2026-01-01T00:00:00Z"},
 		"spec":     map[string]any{"containers": containers},
-		"status":   map[string]any{"phase": "Running"},
+		"status":   map[string]any{"phase": f.phase(p)},
 	}
 }
 

@@ -24,10 +24,13 @@ Transports:
                     Bearer tokens are checked with a Kubernetes TokenReview
                     and must carry the audience kubectl-fleet-mcp
                     (--audience). --auth=none is refused unless ADDR is a
-                    loopback address.
+                    loopback address. /healthz serves both probes; /readyz is
+                    503 while no fleet context accepts its credential, for
+                    alerting.
 
-Results are capped at --max-bytes of JSON; a longer result comes back with
-truncated set and a nextCursor to fetch the rest. See docs/mcp.md.
+Results are capped at --max-bytes of JSON, except errors and warnings; a
+longer result comes back with truncated set and a nextCursor to fetch the
+rest. See docs/mcp.md.
 
 ```
 kubectl fleet mcp [flags]
@@ -62,7 +65,7 @@ kubectl fleet mcp [flags]
       --exclude string             regex of context names the server never exposes
   -h, --help                       help for mcp
       --http string                serve streamable HTTP on this address (:8080, 127.0.0.1:8080) instead of stdio
-      --max-bytes int              cap on one tool result's JSON; longer results are paged with a cursor (default 32768)
+      --max-bytes int              cap on one tool result's JSON, except errors and warnings; longer results are paged with a cursor (default 32768)
       --parallelism int            max contexts queried at once by one tool call (0=unbounded) (default 16)
 ```
 

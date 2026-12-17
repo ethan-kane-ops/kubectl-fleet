@@ -219,6 +219,42 @@ func TestMCPProblems(t *testing.T) {
 	}
 }
 
+// TestMCPProblemsAgreeWithStatus: a cluster fleet_status keeps under
+// problemsOnly appears in fleet_problems, and a healthy one in neither.
+// Failed pods are listed in both, but informational: the report does not
+// need attention for them alone.
+func TestMCPProblemsAgreeWithStatus(t *testing.T) {
+	failed := &fakeCluster{pods: []fakePod{{"default", "web"}, {"default", "dnsprobe"}}, nodes: 1, failedPods: map[string]bool{"dnsprobe": true}}
+	ok := &fakeCluster{pods: []fakePod{{"default", "web"}}, nodes: 1}
+	path := writeFakeKubeconfig(t,
+		fakeContext{name: "failed", server: failed.start(t)},
+		fakeContext{name: "ok", server: ok.start(t)},
+	)
+	cs := connect(t, testMCP(t, path))
+
+	status, err := call[StatusResult](t, cs, toolStatus, map[string]any{"problemsOnly": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(status.Items) != 1 || status.Items[0].Context != "failed" || status.Items[0].Status.PodsFailed != 1 {
+		t.Fatalf("problemsOnly items = %+v, want only failed", status.Items)
+	}
+	problems, err := call[ProblemsResult](t, cs, toolProblems, map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(problems.Items) != 1 || problems.Items[0].Context != "failed" || problems.Items[0].Kind != report.KindPodsFailed || problems.Items[0].Count != 1 {
+		t.Fatalf("problems = %+v, want one podsFailed item on failed", problems.Items)
+	}
+	rep, err := call[ReportResult](t, cs, toolReport, map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.NeedsAttention || rep.Summary.PodsFailed != 1 {
+		t.Errorf("report needsAttention=%v summary=%+v", rep.NeedsAttention, rep.Summary)
+	}
+}
+
 func TestMCPReport(t *testing.T) {
 	path, _, _ := mcpFleet(t)
 	cs := connect(t, testMCP(t, path))
@@ -429,6 +465,73 @@ func TestMCPGetOmitsAnObjectLargerThanTheCap(t *testing.T) {
 	}
 	if got.Items[0].Object["metadata"].(map[string]any)["name"] != "huge" {
 		t.Errorf("an omitted object keeps its identity: %+v", got.Items[0].Object)
+	}
+}
+
+// TestMCPCapHoldsForAnOversizedItem: a cluster record bigger than
+// --max-bytes is cut to its identity with an omitted note, in every tool
+// that pages, so no result outgrows the cap.
+func TestMCPCapHoldsForAnOversizedItem(t *testing.T) {
+	deps := map[string]string{}
+	for i := range 60 {
+		deps[fmt.Sprintf("component-%02d", i)] = fmt.Sprintf("registry.example.com/team/component-%02d:v1.%d.0", i, i)
+	}
+	heavy := &fakeCluster{pods: []fakePod{{"default", "web"}}, nodes: 1, systemDeployments: deps}
+	light := &fakeCluster{pods: []fakePod{{"default", "web"}}, nodes: 1}
+	path := writeFakeKubeconfig(t,
+		fakeContext{name: "a-heavy", server: heavy.start(t)},
+		fakeContext{name: "b-light", server: light.start(t)},
+	)
+	f := testMCP(t, path)
+	f.maxBytes = 1100
+	cs := connect(t, f)
+
+	for _, tool := range []string{toolVersions, toolReport} {
+		args := map[string]any{}
+		var omitted, whole []string
+		for pages := 0; ; pages++ {
+			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tool, Arguments: args})
+			if err != nil || res.IsError {
+				t.Fatalf("%s page %d: %v %s", tool, pages, err, textOf(res))
+			}
+			if n := len(textOf(res)); n > f.maxBytes {
+				t.Errorf("%s page %d is %d bytes, over the %d cap", tool, pages, n, f.maxBytes)
+			}
+			var page struct {
+				Items []struct {
+					Context string `json:"context"`
+					Omitted string `json:"omitted"`
+				} `json:"items"`
+				Truncated  bool   `json:"truncated"`
+				NextCursor string `json:"nextCursor"`
+			}
+			b, _ := json.Marshal(res.StructuredContent)
+			if err := json.Unmarshal(b, &page); err != nil {
+				t.Fatal(err)
+			}
+			for _, it := range page.Items {
+				whole = append(whole, it.Context)
+				if it.Omitted != "" {
+					omitted = append(omitted, it.Context)
+					if !strings.Contains(it.Omitted, "over the 1100 byte result cap") {
+						t.Errorf("%s: omitted note = %q", tool, it.Omitted)
+					}
+				}
+			}
+			if !page.Truncated {
+				break
+			}
+			if pages > 5 {
+				t.Fatalf("%s: paging does not end", tool)
+			}
+			args["cursor"] = page.NextCursor
+		}
+		if strings.Join(whole, ",") != "a-heavy,b-light" {
+			t.Errorf("%s: items over all pages = %v, want both clusters once", tool, whole)
+		}
+		if strings.Join(omitted, ",") != "a-heavy" {
+			t.Errorf("%s: omitted = %v, want only a-heavy", tool, omitted)
+		}
 	}
 }
 

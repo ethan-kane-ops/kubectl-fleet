@@ -1,6 +1,12 @@
-# Ingress only on the MCP port. Tokens are still required: this only keeps
-# other ports closed. Egress is left open, since fleet API servers can be
-# anywhere.
+# Ingress only on the MCP port, plus the Istio ambient HBONE port. Tokens
+# are still required: this only keeps other ports closed. Egress is left
+# open, since fleet API servers can be anywhere.
+#
+# When the namespace is enrolled in ambient (istio.io/dataplane-mode=ambient),
+# ztunnel hands in-mesh traffic to the pod over HBONE on 15008, so that port
+# must be open or every caller inside the mesh times out. Without a mesh
+# nothing listens on 15008 and the entry admits nothing; docs/mcp.md says
+# when to drop it.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -13,3 +19,6 @@ spec:
   ingress:
     - ports:
         - port: 8080
+          protocol: TCP
+        - port: 15008
+          protocol: TCP

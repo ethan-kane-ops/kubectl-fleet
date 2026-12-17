@@ -37,6 +37,10 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+          # Both probes ignore the fleet: one bad cluster, or every credential
+          # in the kubeconfig Secret expiring, must not pull the only replica
+          # out of the Service or restart it. /readyz reports whether any
+          # fleet context is usable; alert on it (docs/mcp.md).
           readinessProbe:
             httpGet:
               path: /healthz

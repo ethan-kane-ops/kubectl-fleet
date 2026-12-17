@@ -172,7 +172,7 @@ type contextSummary struct {
 // problemCluster reports a cluster with NotReady nodes or Pending, Failed or
 // crashlooping pods.
 func problemCluster(s health.Summary) bool {
-	return s.NodesReady < s.NodesTotal || s.PodsPending+s.PodsFailed+s.PodsCrashLoop > 0
+	return s.NodesReady < s.NodesTotal || s.PodsPending+s.PodsCrashLoop > 0 || health.FailedPodsProblem(s.PodsFailed)
 }
 
 // sortSummaries orders clusters by key: nodes, pods and version largest

@@ -178,8 +178,9 @@ namespace.
 Needs attention lists, most severe first: contexts that failed (including
 those --skip-unreachable skipped), clusters whose nodes or pods could not be
 listed, NotReady nodes, crashlooping pods, pods Pending longer than
---pending-for, and, with --expect-version, control planes or kubelets on
-another version. Partial kube-system data is listed as information only.
+--pending-for and, with --expect-version, control planes or kubelets on
+another version. Pods in phase Failed and partial kube-system data are
+listed as information only: they never change the exit code.
 
 Formats: text (default; paste into a chat message as a code block),
 markdown, html (one self-contained page), json and yaml (for scripts).
@@ -222,10 +223,13 @@ Transports:
                     Bearer tokens are checked with a Kubernetes TokenReview
                     and must carry the audience kubectl-fleet-mcp
                     (--audience). --auth=none is refused unless ADDR is a
-                    loopback address.
+                    loopback address. /healthz serves both probes; /readyz is
+                    503 while no fleet context accepts its credential, for
+                    alerting.
 
-Results are capped at --max-bytes of JSON; a longer result comes back with
-truncated set and a nextCursor to fetch the rest. See docs/mcp.md.`
+Results are capped at --max-bytes of JSON, except errors and warnings; a
+longer result comes back with truncated set and a nextCursor to fetch the
+rest. See docs/mcp.md.`
 
 const mcpExample = `  # stdio, as an agent starts it (Claude Code: claude mcp add fleet -- kubectl fleet mcp)
   kubectl fleet mcp

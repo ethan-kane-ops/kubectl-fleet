@@ -15,3 +15,18 @@ resources:
 images:
   - name: ghcr.io/ethan-kane-ops/kubectl-fleet
     newTag: latest
+# The namespace: field above does not reach the ClusterRoleBinding subject,
+# so TokenReview would fail in any other namespace. This takes the subject's
+# namespace from the Namespace object, which namespace: does rename. An
+# overlay that sets its own namespace: needs the same replacement
+# (docs/mcp.md).
+replacements:
+  - source:
+      kind: Namespace
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: ClusterRoleBinding
+          name: kubectl-fleet-mcp-tokenreview
+        fieldPaths:
+          - subjects.[kind=ServiceAccount].namespace

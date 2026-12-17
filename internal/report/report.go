@@ -20,12 +20,15 @@ const (
 	KindNotReady     Kind = "nodesNotReady"
 	KindCrashLoop    Kind = "crashLoop"
 	KindStuckPending Kind = "stuckPending"
+	// KindPodsFailed is informational and never makes a report need
+	// attention: evicted and failed Job pods persist until deleted.
+	KindPodsFailed   Kind = "podsFailed"
 	KindVersion      Kind = "version"
 	// KindPartial is informational and never makes a report need attention.
 	KindPartial Kind = "partial"
 )
 
-var kindOrder = map[Kind]int{KindFailed: 0, KindUninspected: 1, KindNotReady: 2, KindCrashLoop: 3, KindStuckPending: 4, KindVersion: 5, KindPartial: 6}
+var kindOrder = map[Kind]int{KindFailed: 0, KindUninspected: 1, KindNotReady: 2, KindCrashLoop: 3, KindStuckPending: 4, KindPodsFailed: 5, KindVersion: 6, KindPartial: 7}
 
 // Item is one thing in the report that needs attention.
 type Item struct {
@@ -36,7 +39,7 @@ type Item struct {
 }
 
 // Counts reports whether the item makes the report need attention.
-func (i Item) Counts() bool { return i.Kind != KindPartial }
+func (i Item) Counts() bool { return i.Kind != KindPartial && i.Kind != KindPodsFailed }
 
 // Result is one context's outcome: its Cluster, or the cause of its failure.
 type Result struct {
@@ -206,6 +209,9 @@ func attention(res Result, sel Selection) []Item {
 	}
 	if !c.PodsForbidden && c.PodsStuckPending > 0 {
 		add(KindStuckPending, c.PodsStuckPending, "%d pods pending longer than %s (%s)", c.PodsStuckPending, sel.PendingFor, namespaces(c.StuckPendingNS))
+	}
+	if !c.PodsForbidden && health.FailedPodsProblem(c.PodsFailed) {
+		add(KindPodsFailed, c.PodsFailed, "%d pods in phase Failed", c.PodsFailed)
 	}
 	if want := sel.ExpectVersion; want != "" {
 		if !versions.MatchVersion(c.ControlPlane, want) {
