@@ -1,8 +1,9 @@
 e2e_cluster_a := "kf-a"
 e2e_cluster_b := "kf-b"
 # Pinned by digest for reproducible clusters; see kind's v0.32.0 release notes
-# for the full published image list.
-e2e_node_image := "kindest/node:v1.36.1@sha256:3489c7674813ba5d8b1a9977baea8a6e553784dab7b84759d1014dbd78f7ebd5"
+# for the full published image list. Pulled through Google's Docker Hub mirror:
+# the digest is the same, and CI runners are not rate limited there.
+e2e_node_image := "mirror.gcr.io/kindest/node:v1.36.1@sha256:3489c7674813ba5d8b1a9977baea8a6e553784dab7b84759d1014dbd78f7ebd5"
 e2e_kubeconfig := "e2e/.kubeconfig"
 
 default:
