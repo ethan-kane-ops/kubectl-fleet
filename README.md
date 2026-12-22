@@ -12,6 +12,11 @@ kubeconfig context in parallel and rolls the results back into a single,
 context-aware table. Use it to triage incidents, check rollout parity, or audit
 fleet-wide state without juggling N terminal tabs.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
+  <img alt="kubectl fleet and its MCP server fan out in parallel across every kubeconfig context; agent traffic passes a read-only guard that lets only GET leave the process." src="docs/assets/architecture.svg">
+</picture>
+
 ![kubectl fleet status, get, and contexts --check across three clusters](demo.gif)
 
 ```
