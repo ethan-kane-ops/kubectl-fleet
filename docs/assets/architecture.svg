@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 528" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="kubectl-fleet-architecture-title kubectl-fleet-architecture-desc" id="kubectl-fleet-architecture-root">
+<title id="kubectl-fleet-architecture-title">kubectl-fleet fan-out and read-only agent path</title>
+<desc id="kubectl-fleet-architecture-desc">The kubectl fleet CLI and the MCP server both query every kubeconfig context in parallel; requests from AI agents pass a read-only guard that lets only GET leave the process, and an unreachable cluster becomes a partial result.</desc>
+<defs>
+      <style>#kubectl-fleet-architecture-root { font-family: 'Archivo', 'Helvetica Neue', Arial, system-ui, sans-serif; color: #15181a; }
+      #kubectl-fleet-architecture-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#kubectl-fleet-architecture-root .diagram-container { overflow-x: visible; }
+}</style><marker id="kubectl-fleet-architecture-kubectl-fleet-architecture-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#484d4e"/></marker><marker id="kubectl-fleet-architecture-kubectl-fleet-architecture-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4a6b44"/></marker><marker id="kubectl-fleet-architecture-kubectl-fleet-architecture-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#3b5a78"/></marker></defs>
+<rect width="960" height="528" fill="#e9ecec"/>
+<rect x="216" y="120" width="568" height="320" rx="8" fill="#15181a" stroke="rgba(21,24,26,0.14)" stroke-width="0.8" fill-opacity="0.02"/>
+<rect x="228" y="124" width="149" height="12" rx="2" fill="#e9ecec"/>
+<text x="302.5" y="133" fill="#646a6a" font-size="7" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.14em">KUBECTL-FLEET, ONE BINARY</text>
+<rect x="816" y="120" width="112" height="320" rx="8" fill="#15181a" stroke="rgba(21,24,26,0.14)" stroke-width="0.8" fill-opacity="0.02"/>
+<rect x="828" y="124" width="58" height="12" rx="2" fill="#e9ecec"/>
+<text x="857.0" y="133" fill="#646a6a" font-size="7" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.14em">CLUSTERS</text>
+<path d="M 160,200 H 232" fill="none" stroke="#484d4e" stroke-width="1.2" marker-end="url(#kubectl-fleet-architecture-kubectl-fleet-architecture-arrow)"/>
+<rect x="174.0" y="176" width="28" height="12" rx="2" fill="#e9ecec"/>
+<text x="188" y="185" fill="#646a6a" font-size="8" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">MCP</text>
+<path d="M 384,200 H 432" fill="none" stroke="#484d4e" stroke-width="1.2" marker-end="url(#kubectl-fleet-architecture-kubectl-fleet-architecture-arrow)"/>
+<path d="M 584,200 H 592 Q 600,200 600,208 V 272 Q 600,280 608,280 H 632" fill="none" stroke="#484d4e" stroke-width="1.2" marker-end="url(#kubectl-fleet-architecture-kubectl-fleet-architecture-arrow)"/>
+<path d="M 384,384 H 608 Q 616,384 616,376 V 312 Q 616,304 624,304 H 632" fill="none" stroke="#484d4e" stroke-width="1.2" marker-end="url(#kubectl-fleet-architecture-kubectl-fleet-architecture-arrow)"/>
+<path d="M 700,88 V 260" fill="none" stroke="#484d4e" stroke-width="1.2" marker-end="url(#kubectl-fleet-architecture-kubectl-fleet-architecture-arrow)"/>
+<rect x="709.5" y="168" width="55" height="12" rx="2" fill="#e9ecec"/>
+<text x="737" y="177" fill="#646a6a" font-size="8" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.06em">CONTEXTS</text>
+<path d="M 768,276 H 788 Q 796,276 796,268 V 212 Q 796,204 804,204 H 824" fill="none" stroke="#484d4e" stroke-width="1.2" marker-end="url(#kubectl-fleet-architecture-kubectl-fleet-architecture-arrow)"/>
+<path d="M 768,292 H 824" fill="none" stroke="#484d4e" stroke-width="1.2" marker-end="url(#kubectl-fleet-architecture-kubectl-fleet-architecture-arrow)"/>
+<path d="M 768,308 H 788 Q 796,308 796,316 V 372 Q 796,380 804,380 H 824" fill="none" stroke="#484d4e" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#kubectl-fleet-architecture-kubectl-fleet-architecture-arrow)"/>
+<rect x="32" y="168" width="128" height="64" rx="6" fill="#e9ecec"/>
+<rect x="32" y="168" width="128" height="64" rx="6" fill="#15181a" stroke="#646a6a" stroke-width="1" fill-opacity="0.06"/>
+<rect x="40" y="174" width="41" height="12" rx="2" fill="none" stroke="#484d4e" stroke-opacity="0.5" stroke-width="0.8"/>
+<text x="60.5" y="183" fill="#484d4e" font-size="7" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">CLIENT</text>
+<text x="96.0" y="204.0" fill="#15181a" font-size="12" font-weight="600" font-family="'Archivo', 'Helvetica Neue', Arial, system-ui, sans-serif" text-anchor="middle">AI agent</text>
+<text x="96.0" y="218.0" fill="#484d4e" font-size="9" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle">Claude Code</text>
+<rect x="232" y="168" width="152" height="64" rx="6" fill="#e9ecec"/>
+<rect x="232" y="168" width="152" height="64" rx="6" fill="#f4f7f7" stroke="#15181a" stroke-width="1"/>
+<rect x="240" y="174" width="28" height="12" rx="2" fill="none" stroke="#484d4e" stroke-opacity="0.5" stroke-width="0.8"/>
+<text x="254.0" y="183" fill="#484d4e" font-size="7" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">MCP</text>
+<text x="308.0" y="204.0" fill="#15181a" font-size="12" font-weight="600" font-family="'Archivo', 'Helvetica Neue', Arial, system-ui, sans-serif" text-anchor="middle">MCP server</text>
+<text x="308.0" y="218.0" fill="#484d4e" font-size="9" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle">7 tools · capped</text>
+<rect x="432" y="168" width="152" height="64" rx="6" fill="#e9ecec"/>
+<rect x="432" y="168" width="152" height="64" rx="6" fill="#4a6b44" stroke="#4a6b44" stroke-width="1" fill-opacity="0.10"/>
+<rect x="440" y="174" width="56" height="12" rx="2" fill="none" stroke="#4a6b44" stroke-opacity="0.5" stroke-width="0.8"/>
+<text x="468.0" y="183" fill="#4a6b44" font-size="7" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">TRANSPORT</text>
+<text x="508.0" y="204.0" fill="#15181a" font-size="12" font-weight="600" font-family="'Archivo', 'Helvetica Neue', Arial, system-ui, sans-serif" text-anchor="middle">Read-only guard</text>
+<text x="508.0" y="218.0" fill="#484d4e" font-size="9" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle">GET only · no exec</text>
+<rect x="232" y="352" width="152" height="64" rx="6" fill="#e9ecec"/>
+<rect x="232" y="352" width="152" height="64" rx="6" fill="#f4f7f7" stroke="#15181a" stroke-width="1"/>
+<rect x="240" y="358" width="28" height="12" rx="2" fill="none" stroke="#484d4e" stroke-opacity="0.5" stroke-width="0.8"/>
+<text x="254.0" y="367" fill="#484d4e" font-size="7" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">CLI</text>
+<text x="308.0" y="388.0" fill="#15181a" font-size="12" font-weight="600" font-family="'Archivo', 'Helvetica Neue', Arial, system-ui, sans-serif" text-anchor="middle">kubectl fleet</text>
+<text x="308.0" y="402.0" fill="#484d4e" font-size="9" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle">status · get · report</text>
+<rect x="632" y="260" width="136" height="64" rx="6" fill="#e9ecec"/>
+<rect x="632" y="260" width="136" height="64" rx="6" fill="#4a6b44" stroke="#4a6b44" stroke-width="1" fill-opacity="0.10"/>
+<rect x="640" y="266" width="46" height="12" rx="2" fill="none" stroke="#4a6b44" stroke-opacity="0.5" stroke-width="0.8"/>
+<text x="663.0" y="275" fill="#4a6b44" font-size="7" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">FAN-OUT</text>
+<text x="700.0" y="296.0" fill="#15181a" font-size="12" font-weight="600" font-family="'Archivo', 'Helvetica Neue', Arial, system-ui, sans-serif" text-anchor="middle">Parallel fan-out</text>
+<text x="700.0" y="310.0" fill="#484d4e" font-size="9" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle">per context · bounded</text>
+<rect x="632" y="32" width="136" height="56" rx="6" fill="#e9ecec"/>
+<rect x="632" y="32" width="136" height="56" rx="6" fill="#15181a" stroke="#484d4e" stroke-width="1" fill-opacity="0.05"/>
+<rect x="640" y="38" width="31" height="12" rx="2" fill="none" stroke="#484d4e" stroke-opacity="0.5" stroke-width="0.8"/>
+<text x="655.5" y="47" fill="#484d4e" font-size="7" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">FILE</text>
+<text x="700.0" y="64.0" fill="#15181a" font-size="12" font-weight="600" font-family="'Archivo', 'Helvetica Neue', Arial, system-ui, sans-serif" text-anchor="middle">kubeconfig</text>
+<text x="700.0" y="78.0" fill="#484d4e" font-size="9" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle">~/.kube/config</text>
+<rect x="824" y="176" width="96" height="56" rx="6" fill="#e9ecec"/>
+<rect x="824" y="176" width="96" height="56" rx="6" fill="#15181a" stroke="rgba(21,24,26,0.3)" stroke-width="1" fill-opacity="0.03"/>
+<rect x="832" y="182" width="28" height="12" rx="2" fill="none" stroke="#484d4e" stroke-opacity="0.5" stroke-width="0.8"/>
+<text x="846.0" y="191" fill="#484d4e" font-size="7" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">CTX</text>
+<text x="872.0" y="208.0" fill="#15181a" font-size="12" font-weight="600" font-family="'Archivo', 'Helvetica Neue', Arial, system-ui, sans-serif" text-anchor="middle">prod-eu-1</text>
+<text x="872.0" y="222.0" fill="#484d4e" font-size="9" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle">v1.31.2</text>
+<rect x="824" y="264" width="96" height="56" rx="6" fill="#e9ecec"/>
+<rect x="824" y="264" width="96" height="56" rx="6" fill="#15181a" stroke="rgba(21,24,26,0.3)" stroke-width="1" fill-opacity="0.03"/>
+<rect x="832" y="270" width="28" height="12" rx="2" fill="none" stroke="#484d4e" stroke-opacity="0.5" stroke-width="0.8"/>
+<text x="846.0" y="279" fill="#484d4e" font-size="7" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">CTX</text>
+<text x="872.0" y="296.0" fill="#15181a" font-size="12" font-weight="600" font-family="'Archivo', 'Helvetica Neue', Arial, system-ui, sans-serif" text-anchor="middle">prod-us-1</text>
+<text x="872.0" y="310.0" fill="#484d4e" font-size="9" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle">v1.31.2</text>
+<rect x="824" y="352" width="96" height="56" rx="6" fill="#e9ecec"/>
+<rect x="824" y="352" width="96" height="56" rx="6" fill="#15181a" stroke="rgba(21,24,26,0.3)" stroke-width="1" fill-opacity="0.03"/>
+<rect x="832" y="358" width="28" height="12" rx="2" fill="none" stroke="#484d4e" stroke-opacity="0.5" stroke-width="0.8"/>
+<text x="846.0" y="367" fill="#484d4e" font-size="7" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">CTX</text>
+<text x="872.0" y="384.0" fill="#15181a" font-size="12" font-weight="600" font-family="'Archivo', 'Helvetica Neue', Arial, system-ui, sans-serif" text-anchor="middle">prod-ap-1</text>
+<text x="872.0" y="398.0" fill="#484d4e" font-size="9" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" text-anchor="middle">timed out</text>
+<text x="32" y="300" fill="#484d4e" font-size="14" font-style="italic" font-family="'Archivo', 'Helvetica Neue', Arial, system-ui, sans-serif">Agents can look.</text>
+<text x="32" y="318" fill="#484d4e" font-size="14" font-style="italic" font-family="'Archivo', 'Helvetica Neue', Arial, system-ui, sans-serif">They cannot touch.</text>
+<line x1="32" y1="476" x2="928" y2="476" stroke="rgba(21,24,26,0.12)" stroke-width="0.8"/>
+<text x="32" y="496" fill="#484d4e" font-size="8" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace" letter-spacing="0.14em">LEGEND</text>
+<path d="M 104,492 H 132" fill="none" stroke="#484d4e" stroke-width="1.2" marker-end="url(#kubectl-fleet-architecture-kubectl-fleet-architecture-arrow)"/>
+<text x="140" y="495" fill="#484d4e" font-size="9" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace">request</text>
+<path d="M 224,492 H 252" fill="none" stroke="#484d4e" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#kubectl-fleet-architecture-kubectl-fleet-architecture-arrow)"/>
+<text x="260" y="495" fill="#484d4e" font-size="9" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace">unreachable: partial result</text>
+<rect x="474" y="486" width="20" height="12" rx="3" fill="#4a6b44" stroke="#4a6b44" fill-opacity="0.10"/>
+<text x="502" y="495" fill="#484d4e" font-size="9" font-family="'IBM Plex Mono', ui-monospace, Menlo, monospace">what the project is for</text>
+</svg>
